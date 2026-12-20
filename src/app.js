@@ -1,3 +1,11 @@
+import { languages } from "./lang.js";
+import { files, objText } from "./files.js";
+import { inspectUV } from "./uv.js";
+let manual = false;
+import { workbench } from "./workbench.js";
+let work,
+  autosave,
+  linked = {};
 import { zipSync, strToU8 } from "fflate";
 import { batches } from "./batch.js";
 import { panel } from "./panel.js";
@@ -31,6 +39,11 @@ const previous = {};
 const studio = panel(dirty, () => ({ low, preview: images.BaseColor }), status);
 $("gpu").onchange = $("seams").onchange = dirty;
 const labels = {
+  Thickness: "Épaisseur",
+  Position: "Position",
+  BentNormal: "N. courbée",
+  WorldNormal: "N. monde",
+  MaterialID: "ID matière",
   FormNormal: "Forme",
   BaseColor: "Couleur",
   Normal: "Normale",
@@ -109,7 +122,8 @@ function settings() {
   } else {
     group(
       "Surface",
-      ["tile", "Raccord des bords", 0.18, 1],
+      ["tile", "Raccord X", 0.18, 1],
+      ["tileY", "Raccord Y", 0.18, 1],
       ["equalize", "Correction de lumière", 0.35, 1],
       ["contrast", "Contraste du relief", 0.65, 3],
       ["strength", "Force des normales", 0.65, 10, 0.05],
@@ -121,6 +135,67 @@ function settings() {
     );
     $("invert").onchange = dirty;
   }
+  if (!model) {
+    const box = document.createElement("details");
+    box.id = "tiling";
+    box.innerHTML =
+      '<summary>Répétition et décalage XY</summary><p>Appliqué aux fichiers exportés.</p><div class="row"><button id="axisX">X</button><button id="axisY">Y</button><button id="axisBoth">XY</button><button id="axisNone">Off</button></div>';
+    $("settings").append(box);
+    for (const k of ["X", "Y"]) {
+      for (const [id, title, min, max, v] of [
+        ["copies", "Copies", 1, 16, 1],
+        ["offset", "Décalage %", -100, 100, 0],
+      ]) {
+        const label = document.createElement("label");
+        label.className = "range";
+        label.innerHTML =
+          title +
+          " " +
+          k +
+          "<output>" +
+          v +
+          '</output><input type="range" min="' +
+          min +
+          '" max="' +
+          max +
+          '" id="' +
+          id +
+          k +
+          '" value="' +
+          v +
+          '">';
+        box.append(label);
+        label.lastChild.oninput = (e) => {
+          label.querySelector("output").value = e.target.value;
+          dirty();
+        };
+      }
+      box.insertAdjacentHTML(
+        "beforeend",
+        '<label><input id="mirror' +
+          k +
+          '" type="checkbox"> Miroir ' +
+          k +
+          "</label>",
+      );
+      $("mirror" + k).onchange = dirty;
+    }
+    for (const [id, x, y] of [
+      ["X", 1, 0],
+      ["Y", 0, 1],
+      ["Both", 1, 1],
+      ["None", 0, 0],
+    ])
+      $("axis" + id).onclick = () => {
+        for (const [k, v] of [
+          ["tile", x],
+          ["tileY", y],
+        ]) {
+          $(k).value = v ? +$(k).value || 0.18 : 0;
+          $(k).oninput();
+        }
+      };
+  }
   group(
     "Matière",
     ["rough", "Rugosité", 0.48, 1],
@@ -131,12 +206,15 @@ function settings() {
 }
 function read() {
   const o = {
+    ...work?.read(),
     size: +$("size").value,
     crop: $("crop").value,
     seams: $("seams").value,
     gpu: $("gpu").checked,
     dx: $("format").selectedIndex === 1,
     invert: $("invert")?.checked,
+    mirrorX: $("mirrorX")?.checked,
+    mirrorY: $("mirrorY")?.checked,
   };
   for (const el of document.querySelectorAll("#settings input[type=range]"))
     o[el.id] = +el.value;
@@ -153,11 +231,17 @@ function stop() {
   $("run").disabled = false;
 }
 function updateResolution() {
-  const large = +$("size").value === 4096;
+  const large = +$("size").value >= 4096;
   $("hint").hidden = !large;
+  $("hint").textContent =
+    +$("size").value === 8192
+      ? "8K · Calcul intensif, plusieurs Go de RAM nécessaires."
+      : "4K · Aperçu 1K avant export final.";
   $("run").hidden = !model && !large;
   $("run").textContent = large
-    ? "Calculer en 4K"
+    ? +$("size").value === 8192
+      ? "Calculer en 8K"
+      : "Calculer en 4K"
     : model
       ? "Calculer la projection"
       : "Recalculer";
@@ -165,6 +249,7 @@ function updateResolution() {
   return large;
 }
 function dirty() {
+  autosave?.();
   const large = updateResolution();
   stop();
   lock(true);
@@ -263,7 +348,14 @@ function run(draft = false) {
           : "Mode 2D · WebGL indisponible",
       stats && !!(stats.miss || stats.overlap),
     );
-    if (draft) status("Aperçu 1K · Cliquez sur Calculer en 4K pour exporter.");
+    if (draft)
+      status(
+        "Aperçu 1K · Cliquez sur " + $("run").textContent + " pour exporter.",
+      );
+    if (stats?.skipped)
+      status(stats.skipped + " faces ignorées faute de correspondance", true);
+    if (manual && !model && !draft)
+      status($("lowName").textContent + " · " + inspectUV(low));
     lock(draft);
   };
   const payload = model
@@ -277,6 +369,15 @@ function run(draft = false) {
       }
     : { o, image: pixels(bitmap, o.size, o.crop) };
   Object.assign(payload, studio.payload());
+  if (!model && Object.keys(linked).length) {
+    payload.pbr = {};
+    for (const [k, v] of Object.entries(linked)) {
+      const a = pixels(v.image, o.size, o.crop);
+      if (k === "Normal" && v.dx !== o.dx)
+        for (let i = 1; i < a.length; i += 4) a[i] = 255 - a[i];
+      payload.pbr[k] = a;
+    }
+  }
   worker.postMessage(
     payload,
     [payload.image, payload.grain, payload.texture]
@@ -312,14 +413,18 @@ function flat() {
       c.height =
         Math.min(4096, options.size * parseInt($("repeat").value))),
     g = c.getContext("2d");
-  const step = n / parseInt($("repeat").value);
+  const [rx, ry] = reps();
+  const step = n / rx,
+    h = n / ry;
   for (let x = 0; x < n; x += step)
-    for (let y = 0; y < n; y += step)
-      g.drawImage(images[key], x, y, step, step);
+    for (let y = 0; y < n; y += h) g.drawImage(images[key], x, y, step, h);
   c.style.objectFit = "contain";
 }
+function reps() {
+  return $("repeat").value.split(" × ").map(Number);
+}
 function render() {
-  if (options) three?.maps(images, options.dx, parseInt($("repeat").value));
+  if (options) three?.maps(images, options.dx, reps());
   flat();
 }
 function closeInspect() {
@@ -363,6 +468,7 @@ box.onpointermove = (e) => {
 };
 function mode(enable) {
   closeInspect();
+  $("wipe").hidden = true;
   $("native").hidden = enable;
   $("gl").hidden = $("lightbar").hidden = $("shape").hidden = !enable;
   $("map").hidden = enable;
@@ -374,6 +480,7 @@ function mode(enable) {
 function change(isMesh) {
   if (isMesh === model) return;
   previous[model] = read();
+  work.resetMesh();
   generation++;
   stop();
   model = isMesh;
@@ -404,6 +511,9 @@ function change(isMesh) {
 }
 function example() {
   studio.clearCage();
+  work.resetMesh();
+  manual = false;
+  $("objectTools").hidden = true;
   low = relief(1);
   high = relief(96);
   color = null;
@@ -431,6 +541,7 @@ async function load(id, file, files) {
       if (id === "low") {
         low = text;
         studio.clearCage();
+        work.resetMesh();
       } else high = text;
     } else {
       const img = await createImageBitmap(file);
@@ -442,6 +553,8 @@ async function load(id, file, files) {
         color?.close();
         color = img;
       } else {
+        linked = {};
+        $("pbrList").textContent = "";
         bitmap.close?.();
         bitmap = img;
         thumb();
@@ -468,6 +581,8 @@ $("crop").onchange = () => {
   dirty();
 };
 $("sample").onclick = () => {
+  linked = {};
+  $("pbrList").textContent = "";
   bitmap = terrazzo();
   thumb();
   $("fileName").textContent = "Terrazzo azur";
@@ -511,8 +626,10 @@ $("cancel").onclick = () => {
   stop();
   $("run").hidden = false;
   $("run").textContent =
-    +$("size").value === 4096
-      ? "Calculer en 4K"
+    +$("size").value >= 4096
+      ? +$("size").value === 8192
+        ? "Calculer en 8K"
+        : "Calculer en 4K"
       : model
         ? "Calculer la projection"
         : "Recalculer";
@@ -552,6 +669,7 @@ function prefix() {
 function filename(name, o, stem = prefix()) {
   return (
     stem +
+    (o.udim > 1001 ? "." + o.udim : "") +
     "_" +
     (name === "Height" ? "Height16" : name) +
     (["Normal", "FormNormal"].includes(name) ? (o.dx ? "_DX" : "_GL") : "") +
@@ -601,9 +719,20 @@ $("zip").onclick = async () => {
         ),
       ),
     };
+  const exportMesh = manual && $("bundleMesh").checked ? low : null;
   $("zip").disabled = true;
   status("Encodage PNG…");
   try {
+    if (exportMesh) {
+      files[stem + ".obj"] = strToU8(objText(exportMesh, stem));
+      files[stem + ".mtl"] = strToU8(
+        "newmtl Texturer\nKd 1 1 1\nmap_Kd " +
+          filename("BaseColor", o, stem) +
+          "\nnorm " +
+          filename("Normal", o, stem) +
+          "\n",
+      );
+    }
     for (const [name, c] of entries)
       files[filename(name, o, stem)] =
         name === "Height"
@@ -623,9 +752,10 @@ $("zip").onclick = async () => {
   }
 };
 function restore(o) {
-  if (!o || ![256, 512, 1024, 2048, 4096].includes(o.size))
+  if (!o || ![256, 512, 1024, 2048, 4096, 8192].includes(o.size))
     throw Error("Résolution incorrecte");
   $("size").value = o.size;
+  work.restore(o);
   if (!model) {
     $("seams").value = o.seams === "cut" ? "cut" : "blend";
     $("gpu").checked = !!o.gpu;
@@ -633,7 +763,12 @@ function restore(o) {
     thumb();
   }
   $("format").selectedIndex = o.dx ? 1 : 0;
-  if ($("invert")) $("invert").checked = !!o.invert;
+  if ($("invert")) {
+    $("invert").checked = !!o.invert;
+    $("mirrorX").checked = !!o.mirrorX;
+    $("mirrorY").checked = !!o.mirrorY;
+    if (o.tileY === undefined) o.tileY = o.tile;
+  }
   for (const el of document.querySelectorAll("#settings input[type=range]")) {
     if (Number.isFinite(o[el.id])) el.value = o[el.id];
     el.parentElement.querySelector("output").value = el.value;
@@ -666,7 +801,7 @@ $("load").onchange = async (e) => {
     if (cfg.mode !== (model ? "OBJ" : "image"))
       throw Error("Sélectionnez le bon onglet avant l’import.");
     if (model && cfg.base) {
-      if (![256, 512, 1024, 2048, 4096].includes(cfg.base.size))
+      if (![256, 512, 1024, 2048, 4096, 8192].includes(cfg.base.size))
         throw Error("Réglages image invalides");
       previous[false] = cfg.base;
     }
@@ -685,9 +820,82 @@ batches(
   save,
   status,
 );
-library(
+work = workbench({
+  get: () => ({ bitmap, low, three, preview: images.BaseColor }),
+  load,
+  save,
+  dirty,
+  status,
+  mode,
+  studio,
+  setSource: (img, label, mesh = false) => {
+    if (mesh) {
+      low = img;
+      meshShown = "";
+      studio.clearCage();
+      work.resetMesh();
+      $("lowName").textContent = label;
+    } else {
+      linked = {};
+      $("pbrList").textContent = "";
+      bitmap = img;
+      $("fileName").textContent = label;
+      thumb();
+    }
+    dirty();
+  },
+});
+studio.mount();
+$("dropPBR").onclick = () => {
+  linked = {};
+  $("pbrList").textContent = "";
+  dirty();
+};
+$("pbr").onchange = async (e) => {
+  try {
+    const files = [...e.target.files];
+    e.target.value = "";
+    const next = {};
+    let base;
+    for (const f of files) {
+      const name = f.name.replace(/\.[^.]+$/, "");
+      const channel = Object.entries({
+        BaseColor: /(base.?color|albedo|diffuse)$/i,
+        Normal: /normal(_?(gl|dx))?$/i,
+        Height: /(height16?|height|displacement)$/i,
+        Roughness: /rough(ness)?$/i,
+        Metallic: /metal(lic|ness)?$/i,
+        AO: /(ambientocclusion|ao)$/i,
+        ORM: /orm$/i,
+      }).find(([, pattern]) => pattern.test(name))?.[0];
+      if (!channel) continue;
+      if (channel === "BaseColor") base = f;
+      else
+        next[channel] = {
+          image: await createImageBitmap(f),
+          dx: /dx$/i.test(name),
+        };
+    }
+    if (!base && !Object.keys(next).length)
+      throw Error("Aucun suffixe PBR reconnu");
+    if (base) await load("input", base);
+    linked = next;
+    $("pbrList").textContent = Object.keys(next).join(" · ");
+    dirty();
+  } catch (e) {
+    status(e.message, true);
+  }
+};
+autosave = library(
   async () => ({
+    pbr: Object.fromEntries(
+      Object.entries(linked).map(([k, v]) => [
+        k,
+        { dx: v.dx, image: encodeImage(v.image) },
+      ]),
+    ),
     version: 1,
+    manual,
     model,
     options: read(),
     other: previous[!model],
@@ -704,13 +912,17 @@ library(
   }),
   async (p) => {
     for (const o of [p.options, p.other].filter(Boolean))
-      if (![256, 512, 1024, 2048, 4096].includes(o.size))
+      if (![256, 512, 1024, 2048, 4096, 8192].includes(o.size))
         throw Error("Résolution de projet invalide");
     if (p.model && !p.other) throw Error("Réglages image manquants");
     stop();
     generation++;
+    linked = p.pbr || {};
+    $("pbrList").textContent = Object.keys(linked).join(" · ");
     bitmap = p.image;
     color = p.color;
+    manual = !!p.manual;
+    $("objectTools").hidden = !manual;
     low = p.low;
     high = p.high;
     meshShown = "";
@@ -743,12 +955,74 @@ library(
     $("map").width = 1;
     $("gl").style.visibility = "hidden";
     $("res").textContent = "";
-    if (model && p.options.size !== 4096) run();
+    if (manual && low && !model) displayLow();
+    if (model && p.options.size < 4096) run();
     else dirty();
   },
   save,
 );
+function displayLow() {
+  meshShown = low;
+  $("shape").options[3].hidden = false;
+  $("shape").selectedIndex = 3;
+  three?.geometry(3, low);
+  mode(!!three);
+  $("gl").style.visibility = "";
+  $("objectTools").hidden = false;
+}
+files({
+  status,
+  save,
+  get: () => low,
+  display: (a, b) => {
+    work.resetMesh();
+    studio.clearCage();
+    low = a.data;
+    high = b?.data || "";
+    manual = true;
+    color = null;
+    $("lowName").textContent = a.file.name;
+    $("highName").textContent = b?.file.name || "Choisir…";
+    $("colorName").textContent = "Facultatif…";
+    $("prefix").value = a.file.name.replace(/\.[^.]+$/, "");
+    if (model !== !!b) change(!!b);
+    displayLow();
+    if (b) dirty();
+    else {
+      status(a.file.name + " · " + inspectUV(low));
+      autosave();
+    }
+  },
+  openSet: async (arr, HD) => {
+    if (HD)
+      return load(
+        "color",
+        arr.find((f) => /base.?color|albedo|diffuse/i.test(f.name)) || arr[0],
+      );
+    if (model) {
+      change(false);
+      if (manual && low) displayLow();
+    }
+    if (
+      !arr.some((f) =>
+        /(normal(_?(gl|dx))?|rough(ness)?|metal(lic|ness)?|ao|orm|height16?|height|displacement)\./i.test(
+          f.name,
+        ),
+      )
+    )
+      return load(
+        "input",
+        arr.find((f) => /base.?color|albedo|diffuse/i.test(f.name)) || arr[0],
+      );
+    const dt = new DataTransfer();
+    arr.forEach((f) => dt.items.add(f));
+    $("pbr").files = dt.files;
+    await $("pbr").onchange({ target: $("pbr") });
+  },
+});
+lock(true);
 $("run").hidden = true;
 settings();
 thumb();
+languages();
 run();

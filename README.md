@@ -1,10 +1,18 @@
 <img src="src/mm.png" width="92" alt="mm.">
 
-# Texturer 0.3.0
+# Texturer 0.7.0
 
-**[Télécharger le fichier autonome depuis GitHub](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.html)** puis l’ouvrir localement. Depuis la vue du code GitHub, le lien vers le fichier HTML affiche son contenu source.
+[Français](README.md) · [English](README.en.md) | [Windows x64](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.exe) · [HTML](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.html)
 
-Atelier de matériaux PBR en français, utilisable hors ligne. Ouvrir **[Texturer.html](Texturer.html)** dans un navigateur de bureau récent. Le fichier contient l’application, les dépendances et deux exemples générés localement. Pas de compte, de serveur ou d’installation pour l’utilisateur. Le navigateur doit autoriser JavaScript et les workers locaux. WebGL 2 sert à la vue 3D.
+Atelier local de création de matières PBR et de projection de maillages. Le bouton EN ou FR mémorise la langue. Ouvrir l’exécutable Windows non signé avec WebView2 x64 installé, ou télécharger le HTML autonome pour un navigateur récent avec JavaScript, workers et WebGL 2. Les deux utilisent le même moteur. Le logiciel Windows ajoute des menus et dialogues natifs.
+
+## Nouveautés
+
+- **Ctrl+O** ou glisser-déposer un OBJ, FBX, GLB ou glTF avec son .bin. Ajouter des PNG BaseColor, Normal_GL ou Normal_DX, Roughness, Metallic, AO, ORM et Height. Pour une projection, choisir deux modèles nommés _low et _high. Au-delà de 64 Mio, utiliser le bouton de l’atelier. L’export du modèle est un OBJ aplati avec MTL. Les animations et matériaux FBX ne sont pas conservés.
+- **Répétition et décalage XY** inscrit les copies, décalages et miroirs de chaque axe dans les cartes image. Pour une frise, essayer X = 4, Y = 1 et désactiver le raccord Y. La répétition du viseur reste indépendante.
+- Générer bois, métal, tissu, béton, marbre ou briques. Combiner peinture 3D, masques d’usure, groupes, historique de calques, filtres, HDRI et comparaison avant/après. L’estimation mémoire et le filtre LED demandent une vérification à la caméra.
+- À 8K, dix cartes RGBA occupent déjà 2,5 Gio. Commencer à 512 px. La projection GPU peut revenir au CPU selon les options. L’AO géométrique reste CPU. Ajuster la cage, associer par nom et traiter chaque tuile UDIM séparément. La réparation UV produit un atlas par triangles qui remplace les UV. Cartes supplémentaires disponibles — épaisseur approximative, normale courbée, position, normale monde et identifiant.
+- Les réseaux locaux expérimentaux sont entraînés sur des motifs synthétiques. Contrôler relief et éclairage sur photo. Le regroupement des couleurs et le remplissage des trous sont heuristiques.
 
 ## Essai en une minute
 
@@ -61,7 +69,7 @@ OBJ, FBX, GLB et glTF statiques. Pour un glTF externe, sélectionner le .gltf et
 
 ## Formats et moteurs
 
-Les résolutions vont de 256 à 4 096 px. Height16 est un PNG gris 16 bits calculé avant quantification de l’aperçu. Les autres cartes sont des PNG 8 bits par canal. Utiliser BaseColor en sRGB, les autres cartes comme données linéaires. ORM regroupe occlusion en rouge, rugosité en vert et métallique en bleu. Choisir OpenGL +Y pour Blender et DirectX −Y pour Unreal. Ne pas inverser à nouveau le vert après conversion. La prévisualisation compense ce choix.
+Les résolutions vont de 256 à 8 192 px. Height16 est un PNG gris 16 bits calculé avant quantification de l’aperçu. Les autres cartes sont des PNG 8 bits par canal. Utiliser BaseColor en sRGB, les autres cartes comme données linéaires. ORM regroupe occlusion en rouge, rugosité en vert et métallique en bleu. Choisir OpenGL +Y pour Blender et DirectX −Y pour Unreal. Ne pas inverser à nouveau le vert après conversion. La prévisualisation compense ce choix.
 
 ## Import dans Blender et Unreal
 
@@ -79,9 +87,19 @@ module["import_material"]("D:/Materiaux/Pierre_BaseColor.png")
 
 [Importeur Unreal](integrations/texturer_unreal.py) · Les canaux AO, Roughness et Metallic sont raccordés. L’importeur active Flip Green Channel pour une normale GL. Test effectué en mode hors écran avec génération du graphe et demande de recompilation, sans sauvegarde. La persistance après réouverture et le rendu sur un décor réel restent à contrôler.
 
-## Portée de cette version
+## Cinema 4D et Pixotope
 
-Implémentation indépendante couvrant les deux usages centraux. Pas d’UDIM, de correction de perspective, de détection IA des matériaux ou de génération SBSAR. La projection CPU dans un worker reste coûteuse sur les modèles denses et aux hautes résolutions. Les résultats Blender et Unreal restent à valider sur les assets réels. Voir [étude technique et sources](xNormal-et-Bitmap2Material.md).
+Dans le gestionnaire de scripts de Cinema 4D, lancer [l’importeur Redshift](integrations/texturer_redshift.py) et sélectionner BaseColor du pack GL avec canaux séparés. Syntaxe vérifiée, graphe à valider dans Cinema 4D 2027. Pour Pixotope, utiliser le pack DX et ORM hors antenne. Import dans Pixotope non testé.
+
+## MCP local
+
+Après npm ci, adapter les chemins dans le client stdio. Utiliser un dossier dédié existant. L’outil texture lit un PNG carré de 256, 512, 1024 ou 2048 px ou génère un motif. project_obj lit deux OBJ. Noms simples, 16 Mio par entrée, nouveau dossier par résultat. Aucun enregistrement automatique du serveur.
+
+```json
+{"mcpServers":{"texturer":{"command":"node","args":["D:/texturer/mcp/server.mjs","D:/Textures"]}}}
+```
+
+Voir [l’étude technique et ses sources](xNormal-et-Bitmap2Material.md). Pas de génération SBSAR. Pour compiler Windows, exécuter desktop/build.ps1 après npm run build. Le résultat est dans .qa. Vérifier aussi npm run check:mcp, npm run check:pro après check:studio et npm run check:8k.
 
 ## Développement
 

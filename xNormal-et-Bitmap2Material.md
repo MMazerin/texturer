@@ -1,3 +1,5 @@
+[Français](xNormal-et-Bitmap2Material.md) · [English](study.en.md)
+
 # xNormal et Bitmap2Material en production 3D
 
 Étude documentaire du 20 décembre 2026, Europe/Paris. Les réglages de départ et les essais proposés ci-dessous restent à valider sur le poste. Aucun logiciel installé, aucun fichier de production utilisé.

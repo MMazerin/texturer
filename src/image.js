@@ -1,3 +1,4 @@
+import { prepare } from "./material.js";
 import { quilt } from "./seams.js";
 import { gpuNormal } from "./gpu.js";
 export const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -23,20 +24,20 @@ export function pack(m, n) {
   }
 }
 // Symmetric, feathered edge correction. The two boundary samples meet at their mean.
-function tile(a, n, amount) {
+function tile(a, n, amount, step) {
   const w = Math.round(amount * n * 0.45);
-  for (const step of [4, 4 * n])
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < w; x++) {
-        const t = 0.25 * (1 + Math.cos((Math.PI * x) / w));
-        for (let c = 0; c < 4; c++) {
-          const i = y * (step === 4 ? n * 4 : 4) + x * step + c,
-            j = i + (n - 1 - 2 * x) * step,
-            d = (a[j] - a[i]) * t;
-          a[i] += d;
-          a[j] -= d;
-        }
+
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < w; x++) {
+      const t = 0.25 * (1 + Math.cos((Math.PI * x) / w));
+      for (let c = 0; c < 4; c++) {
+        const i = y * (step === 4 ? n * 4 : 4) + x * step + c,
+          j = i + (n - 1 - 2 * x) * step,
+          d = (a[j] - a[i]) * t;
+        a[i] += d;
+        a[j] -= d;
       }
+    }
 }
 function blur(a, n, r) {
   let b = new Float32Array(a.length);
@@ -59,8 +60,16 @@ function blur(a, n, r) {
 export function photo(a, o, height16, detailOnly = false) {
   const n = o.size,
     N = n * n;
-  if (o.seams === "cut" && o.tile > 0) quilt(a, n, o.tile);
-  else tile(a, n, o.tile);
+  const learned = prepare(a, o);
+  for (const [x, w] of [
+    [true, o.tile],
+    [false, o.tileY ?? o.tile],
+  ]) {
+    if (w > 0) {
+      if (o.seams === "cut") quilt(a, n, w, x);
+      else tile(a, n, w, x ? 4 : 4 * n);
+    }
+  }
   const m = buffers(
     n,
     detailOnly
@@ -95,7 +104,12 @@ export function photo(a, o, height16, detailOnly = false) {
       a[j + 1] / 255 + delta,
       a[j + 2] / 255 + delta,
     );
-    h[i] = clamp(0.5 + (o.invert ? -1 : 1) * o.contrast * (l[i] + delta - avg));
+    h[i] = clamp(
+      0.5 +
+        (o.invert ? -1 : 1) *
+          o.contrast *
+          (o.aiHeight ? learned[i] - 0.5 : l[i] + delta - avg),
+    );
     if (height16) height16[i] = Math.round(65535 * h[i]);
     if (!detailOnly) put(m.Height, i, h[i]);
     if (!detailOnly) put(m.Opacity, i, a[j + 3] / 255);

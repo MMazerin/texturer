@@ -1,3 +1,4 @@
+import { noise, hash } from "./material.js";
 import { clamp, put, pack } from "./image.js";
 export function stack(m, height, o, layers) {
   const n = o.size;
@@ -27,6 +28,29 @@ export function stack(m, height, o, layers) {
             : l.mask === "edge"
               ? Math.max(0, ((m.Curvature?.[j] ?? 128) - 128) / 127)
               : 1;
+      if (l.smart) {
+        const u = x / n,
+          v = y / n,
+          r = noise(u, v, 13, o.seed || 1),
+          s = noise(u, v, 51, 13),
+          jitter = hash(x, y, 1);
+        if (l.smart === "Usure" && !m.Curvature) {
+          const k = j + 4 < m.Normal.length ? j + 4 : j;
+          mask =
+            Math.abs(m.Normal[j] - m.Normal[k]) / 42 +
+            Math.abs(m.Normal[j + 1] - m.Normal[k + 1]) / 42;
+        }
+        const facing = m.ObjectNormal
+          ? m.ObjectNormal[j + 1] / 255
+          : m.Normal[j + 2] / 255;
+        mask = clamp(
+          (l.smart === "Poussière" ? facing * 0.7 : mask * 3) +
+            0.85 * r +
+            0.52 * s +
+            0.19 * jitter -
+            (l.smart === "Rouille" ? 0.91 : 0.79),
+        );
+      }
       if (paint)
         mask *=
           paint.data[

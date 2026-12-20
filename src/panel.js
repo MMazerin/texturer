@@ -31,7 +31,30 @@ export function panel(dirty, source, fail) {
     history = [],
     drawing = false;
   const current = () => list[active];
+  let lastState = [],
+    lastActive = -1;
+  const copy = (items) => items.map((l) => ({ ...l }));
+  let past = [],
+    future = [],
+    solo = "";
+  function sync() {
+    lastState = copy(list);
+    lastActive = active;
+  }
+  function jump(from, to) {
+    if (!from.length) return;
+    to.push([copy(list), active]);
+    [list, active] = from.pop();
+    solo = "";
+    sync();
+    render();
+    dirty();
+  }
   const modified = () => {
+    past.push([lastState, lastActive]);
+    if (past.length > 28) past.shift();
+    future = [];
+    sync();
     render();
     dirty();
   };
@@ -51,7 +74,7 @@ export function panel(dirty, source, fail) {
         l.visible = !l.visible;
         modified();
       };
-      pick.textContent = l.name;
+      pick.textContent = (l.group ? "[" + l.group + "] " : "") + l.name;
       pick.title = l.name;
       if (l.tex) {
         const c = surface(40);
@@ -70,6 +93,8 @@ export function panel(dirty, source, fail) {
     if (!l) return;
     $("raise").disabled = active === list.length - 1;
     $("lower").disabled = !active;
+    $("groupName").value = l.group || "";
+    $("hideGroup").textContent = solo ? "Tout" : "Isoler";
     $("layerName").value = l.name;
     $("tint").value = l.color;
     $("blend").value = l.blend;
@@ -111,6 +136,7 @@ export function panel(dirty, source, fail) {
         label.querySelector("output").value = input.value;
         dirty();
       };
+      input.onchange = modified;
       $(id === "alpha" ? "alphaSlot" : "paramSlot").append(label);
     }
   }
@@ -155,6 +181,7 @@ export function panel(dirty, source, fail) {
       modified();
     };
   for (const [id, k] of [
+    ["groupName", "group"],
     ["layerName", "name"],
     ["tint", "color"],
     ["blend", "blend"],
@@ -300,11 +327,71 @@ export function panel(dirty, source, fail) {
     cage = null;
     dirty();
   };
+  const setMask = (c) => {
+    if (!current()) $("add").click();
+    current().paint = c;
+    modified();
+  };
+  function smart() {
+    const kind = $("recipe").value;
+    const [color, rough, metal, mask, depth] = {
+      Rouille: ["#a3411c", 0.91, 0, "cavity", 0.08],
+      Usure: ["#bcb4a7", 0.27, 1, "edge", -0.07],
+      Poussière: ["#c2af8d", 0.94, 0, "height", 0.02],
+      Salissures: ["#38261b", 0.73, 0, "cavity", 0.04],
+    }[kind];
+    active =
+      list.push({
+        name: kind,
+        group: "Patine",
+        visible: true,
+        alpha: 0.82,
+        color,
+        rough,
+        metal,
+        mask,
+        depth,
+        smart: kind,
+        scale: 1,
+        channels: "CRMH",
+        blend: "normal",
+        flip: false,
+      }) - 1;
+    modified();
+  }
+  function mount() {
+    $("smart").onclick = smart;
+    $("hideGroup").onclick = () => {
+      solo = solo ? "" : current().group || "";
+      if (!solo && !current().group) fail("Nommer d’abord le groupe.");
+      render();
+      dirty();
+    };
+    $("backward").onclick = () => jump(past, future);
+    $("forward").onclick = () => jump(future, past);
+    document.addEventListener("keydown", (e) => {
+      if (
+        !e.ctrlKey ||
+        /INPUT|TEXTAREA/.test(e.target.tagName) ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      if (["z", "y"].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        $(
+          e.key.toLowerCase() === "y" || e.shiftKey ? "forward" : "backward",
+        ).click();
+      }
+    });
+  }
   render();
   return {
+    mount,
+    current,
+    setMask,
     payload: () => ({
       layers: list
-        .filter((l) => l.visible)
+        .filter((l) => l.visible && (!solo || l.group === solo))
         .map((l) => ({ ...l, tex: raw(l.tex), paint: raw(l.paint) })),
       cage: raw(cage),
     }),
@@ -320,6 +407,10 @@ export function panel(dirty, source, fail) {
       list = layers;
       cage = c;
       active = list.length - 1;
+      past = [];
+      future = [];
+      solo = "";
+      sync();
       render();
     },
     clearCage: () => (cage = null),

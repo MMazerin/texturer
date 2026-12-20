@@ -3,7 +3,24 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { generateTangents } from "three/addons/libs/mikktspace.module.js";
 import { BufferGeometry, BufferAttribute } from "three";
 export function parse(text, low = true, needUV = low) {
-  const parts = [];
+  const parts = [],
+    groups = [];
+  let offset = 0;
+  function register(g, name, material) {
+    const count = g.attributes.position.count;
+    const mats = Array.isArray(material) ? material : [material];
+    for (const sub of g.groups.length
+      ? g.groups
+      : [{ start: 0, count, materialIndex: 0 }]) {
+      groups.push({
+        start: offset + sub.start,
+        count: sub.count,
+        name: name || "Mesh",
+        material: mats[sub.materialIndex]?.name || name || "Default",
+      });
+    }
+    offset += count;
+  }
   if (
     typeof text === "string" &&
     needUV &&
@@ -25,9 +42,9 @@ export function parse(text, low = true, needUV = low) {
   const visit = (obj) => {
     if (!obj.isMesh) return;
     const g = obj.geometry;
+    register(g, obj.name, obj.material);
     for (const k of Object.keys(g.attributes))
-      if (!["position", "normal", ...(needUV ? ["uv"] : [])].includes(k))
-        g.deleteAttribute(k);
+      if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
     if (needUV && !g.attributes.uv) throw Error("Dépliez les UV du maillage.");
     for (const a of Object.values(g.attributes))
       if (!a.array.every(Number.isFinite))
@@ -47,7 +64,10 @@ export function parse(text, low = true, needUV = low) {
     visit({ geometry, isMesh: true });
   }
   if (!parts.length) throw Error("OBJ sans triangles.");
+  if (!needUV && parts.some((p) => !p.attributes.uv))
+    parts.forEach((p) => p.deleteAttribute("uv"));
   const g = mergeGeometries(parts);
+  g.userData.parts = typeof text === "string" ? groups : text.parts || groups;
   if (low) {
     const { position, normal, uv } = g.attributes;
     g.setAttribute(

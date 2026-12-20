@@ -1,4 +1,11 @@
-import { Ray, Vector3, DoubleSide } from "three";
+import { gpuRays } from "./raygpu.js";
+import {
+  Ray,
+  Vector3,
+  DoubleSide,
+  BufferGeometry,
+  BufferAttribute,
+} from "three";
 import { MeshBVH } from "three-mesh-bvh";
 import { parse } from "./mesh.js";
 import { buffers, put, pack } from "./image.js";
@@ -38,6 +45,34 @@ export function bake(
   const dst = parse(low),
     src = parse(high, false, !!texture),
     tree = new MeshBVH(src);
+  const parts = src.userData.parts,
+    targets = dst.userData.parts;
+  const key = (name) =>
+    name
+      .toLowerCase()
+      .replace(/([_ .-](low|high|lp|hp|lowpoly|highpoly))$/, "");
+  const groups = new Map();
+  if (o.match) {
+    for (const name of new Set(parts.map((p) => key(p.name)))) {
+      const indices = [];
+      for (const p of parts)
+        if (key(p.name) === name)
+          for (let k = p.start; k < p.start + p.count; k++) indices.push(k);
+      const geom = new BufferGeometry();
+      for (const [id, attr] of Object.entries(src.attributes))
+        geom.setAttribute(id, attr);
+      geom.setIndex(indices);
+      groups.set(name, new MeshBVH(geom));
+    }
+  }
+  const ids = new Uint32Array(src.attributes.position.count);
+  if (o.extra)
+    for (const p of parts) {
+      let id = 2166136261;
+      for (const c of p.material)
+        id = Math.imul(id ^ c.charCodeAt(0), 16777619);
+      ids.fill(id >>> 0, p.start, p.start + p.count);
+    }
   const n = o.size,
     { position, normal, uv, tangent } = dst.attributes;
   const size = dst.boundingBox.getSize(V()).length(),
@@ -53,7 +88,29 @@ export function bake(
     "Metallic",
     "ObjectNormal",
     "RayFails",
+    ...(o.extra
+      ? ["Thickness", "BentNormal", "Position", "WorldNormal", "MaterialID"]
+      : []),
   ]);
+  const tile = (o.udim || 1001) - 1001;
+  const bounds = src.boundingBox,
+    span = bounds.getSize(V()),
+    bent = V(),
+    thickRay = new Ray();
+  const gpu =
+    o.rayGPU &&
+    !o.match &&
+    !tile &&
+    !cage &&
+    !o.vertices?.length &&
+    gpuRays(tree, dst, n, front, back);
+  o.engine = gpu ? "BVH WebGL 2" : "CPU";
+  const adjustments = new Float32Array(position.count);
+  for (const [i, d] of o.vertices || [])
+    if (i >= 0 && i < position.count && Math.abs(d) <= 100)
+      adjustments[i] = (d * size) / 100;
+  let groupIndex = 0,
+    skipped = 0;
   const mask = new Uint8Array(n * n);
   const ray = new Ray(),
     shadow = new Ray(),
@@ -71,8 +128,18 @@ export function bake(
     done = 0;
   const step = Math.max(1, Math.floor(position.count / 300));
   for (let f = 0; f < position.count; f += 3) {
-    const X = (k) => uv.getX(f + k) * n - 0.5,
-      Y = (k) => (1 - uv.getY(f + k)) * n - 0.5;
+    while (
+      groupIndex + 1 < targets.length &&
+      f >= targets[groupIndex + 1].start
+    )
+      groupIndex++;
+    const source = o.match ? groups.get(key(targets[groupIndex].name)) : tree;
+    if (!source) {
+      skipped++;
+      continue;
+    }
+    const X = (k) => (uv.getX(f + k) - (tile % 10)) * n - 0.5,
+      Y = (k) => (1 + Math.floor(tile / 10) - uv.getY(f + k)) * n - 0.5;
     const x0 = X(0),
       y0 = Y(0),
       x1 = X(1),
@@ -120,10 +187,18 @@ export function bake(
                   Math.floor((x * cage.width) / n))
             ] / 128
           : 1;
-        const offset = front * scale;
+        const offset = Math.max(
+          0,
+          front * scale +
+            a * adjustments[f] +
+            b * adjustments[f + 1] +
+            c * adjustments[f + 2],
+        );
         ray.origin.copy(P).addScaledVector(N, offset);
         ray.direction.copy(N).negate();
-        const hit = tree.raycastFirst(ray, DoubleSide, 0, offset + back);
+        let hit = gpu ? gpu(i, ray) : undefined;
+        if (hit === undefined)
+          hit = source.raycastFirst(ray, DoubleSide, 0, offset + back);
         if (!hit) {
           miss++;
           mask[i] = 2;
@@ -179,6 +254,36 @@ export function bake(
         } else put(m.BaseColor, i, 0.68);
         put(m.Metallic, i, o.metal);
         put(m.Roughness, i, o.rough);
+        if (o.extra) {
+          const id = ids[hit.face.a];
+          put(
+            m.MaterialID,
+            i,
+            (id & 255) / 255,
+            ((id >> 8) & 255) / 255,
+            ((id >> 16) & 255) / 255,
+          );
+          put(
+            m.WorldNormal,
+            i,
+            0.5 + 0.5 * S.x,
+            0.5 + 0.5 * S.y,
+            0.5 + 0.5 * S.z,
+          );
+          temp.copy(hit.point).sub(bounds.min);
+          put(
+            m.Position,
+            i,
+            span.x ? temp.x / span.x : 0.5,
+            span.y ? temp.y / span.y : 0.5,
+            span.z ? temp.z / span.z : 0.5,
+          );
+          thickRay.origin.copy(hit.point).addScaledVector(S, -eps);
+          thickRay.direction.copy(S).negate();
+          const inner = source.raycastFirst(thickRay, DoubleSide, eps, size);
+          put(m.Thickness, i, inner ? (inner.distance + eps) / size : 0);
+          bent.set(0, 0, 0);
+        }
         let blocked = 0;
         if (o.samples) {
           A.set(Math.abs(S.z) < 0.9 ? 0 : 1, 0, Math.abs(S.z) < 0.9 ? 1 : 0)
@@ -203,15 +308,35 @@ export function bake(
               )
             )
               blocked++;
+            else if (o.extra) bent.add(shadow.direction);
           }
+        }
+        if (o.extra) {
+          if (!bent.lengthSq()) bent.copy(S);
+          bent.normalize();
+          put(
+            m.BentNormal,
+            i,
+            0.5 + 0.5 * bent.x,
+            0.5 + 0.5 * bent.y,
+            0.5 + 0.5 * bent.z,
+          );
         }
         put(m.AO, i, 1 - blocked / (o.samples || 1));
       }
     if (f % (3 * step) === 0)
       progress(Math.round((100 * f) / position.count) + " % des faces");
   }
-  if (!done) throw Error("UV hors du carré 0–1 ou dégénérés.");
+  if (!done)
+    throw Error(
+      skipped
+        ? "Aucune paire par nom dans cette tuile."
+        : "Tuile vide ou UV dégénérés.",
+    );
   expand(m, mask, n, o.padding, height16);
   pack(m, n);
-  return { maps: m, stats: { hits, miss, overlap, faces: position.count / 3 } };
+  return {
+    maps: m,
+    stats: { hits, miss, overlap, skipped, faces: position.count / 3 },
+  };
 }

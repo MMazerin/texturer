@@ -7,7 +7,7 @@ import unreal as ue
 def import_material(base_color, save=True):
     base = Path(base_color).resolve()
     if not base.name.endswith("_BaseColor.png"):
-        raise ValueError("Choisir *_BaseColor.png")
+        raise ValueError("Choisir / Select *_BaseColor.png")
     stem = base.name[:-len("_BaseColor.png")]
     slug = re.sub("[^A-Za-z0-9_]", "_", stem)[:50] or "Material"
 
@@ -16,11 +16,11 @@ def import_material(base_color, save=True):
 
     normals = [k for k in ("Normal_DX", "Normal_GL") if path(k).is_file()]
     if len(normals) != 1:
-        raise ValueError("Une seule normale DX ou GL attendue")
+        raise ValueError("Une seule normale DX ou GL attendue / Expected one DX or GL normal map")
     orm = path("ORM").is_file()
     channels = ["BaseColor", normals[0]] + (["ORM"] if orm else ["Roughness", "Metallic", "AO"])
     if not all(path(c).is_file() for c in channels):
-        raise ValueError("Fichiers PBR manquants")
+        raise ValueError("Fichiers PBR manquants / Missing PBR files")
     target = "/Game/Texturer/" + slug
     suffix = 1
     while ue.EditorAssetLibrary.does_directory_exist(target):
@@ -37,7 +37,7 @@ def import_material(base_color, save=True):
         tools.import_asset_tasks([task])
         textures_found = [x for x in task.get_objects() if isinstance(x, ue.Texture2D)]
         if len(textures_found) != 1:
-            raise RuntimeError(f"Échec import {channel}")
+            raise RuntimeError(f"Échec import / Import failed {channel}")
         tex = textures[channel] = textures_found[0]
         normal = channel.startswith("Normal_")
         comp = ue.TextureCompressionSettings
@@ -49,7 +49,7 @@ def import_material(base_color, save=True):
 
     material = tools.create_asset("M_" + slug, target, ue.Material, ue.MaterialFactoryNew())
     if not material:
-        raise RuntimeError("Création du matériau impossible")
+        raise RuntimeError("Création du matériau impossible / Cannot create material")
     props = ue.MaterialProperty
     samplers = ue.MaterialSamplerType
     for i, (channel, tex) in enumerate(textures.items()):
@@ -68,11 +68,11 @@ def import_material(base_color, save=True):
         node.set_editor_property("sampler_type", sampler)
         for pin, prop in outputs:
             if not edit.connect_material_property(node, pin, prop):
-                raise RuntimeError(f"Connexion impossible {channel} {pin}")
+                raise RuntimeError(f"Connexion impossible / Cannot connect {channel} {pin}")
     edit.recompile_material(material)
     if save:
         for asset in [*textures.values(), material]:
             if not ue.EditorAssetLibrary.save_loaded_asset(asset, only_if_is_dirty=False):
-                raise RuntimeError("Échec sauvegarde " + asset.get_name())
+                raise RuntimeError("Échec sauvegarde / Save failed " + asset.get_name())
     ue.log("Texturer · " + material.get_path_name())
     return material

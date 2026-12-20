@@ -1,3 +1,4 @@
+import { translate } from "./lang.js";
 import { surface } from "./panel.js";
 const $ = (id) => document.getElementById(id);
 export function dataURL(blob) {
@@ -12,7 +13,8 @@ export async function encodeMesh(mesh) {
   if (typeof mesh === "string") return mesh;
   const result = {};
   for (const [k, v] of Object.entries(mesh))
-    if (v)
+    if (k === "parts") result.parts = v;
+    else if (v)
       result[k] = await dataURL(
         new Blob([v], { type: "application/octet-stream" }),
       );
@@ -20,7 +22,7 @@ export async function encodeMesh(mesh) {
 }
 function decodeMesh(mesh) {
   if (typeof mesh === "string") return mesh;
-  const result = {};
+  const result = { parts: mesh.parts };
   for (const k of ["position", "normal", "uv"]) {
     if (!mesh[k]) continue;
     const bytes = atob(mesh[k].split(",")[1]);
@@ -66,6 +68,14 @@ export async function decodeProject(p) {
     l.tex = await decodeImage(l.tex);
     l.paint = await decodeImage(l.paint);
   }
+  if (p.pbr)
+    for (const [k, entry] of Object.entries(p.pbr)) {
+      if (
+        !["Normal", "Roughness", "Metallic", "AO", "ORM", "Height"].includes(k)
+      )
+        throw Error("Canal inconnu");
+      entry.image = await decodeImage(entry.image);
+    }
   p.image = await decodeImage(p.image);
   p.color = await decodeImage(p.color);
   p.cage = await decodeImage(p.cage);
@@ -124,7 +134,11 @@ export function library(capture, load, save) {
       go.onclick = guard(() => open(item.blob));
       remove.onclick = guard(async () => {
         if (
-          confirm("Retirer « " + item.title + " » de la bibliothèque locale ?")
+          confirm(
+            document.documentElement.lang === "en"
+              ? `Remove “${item.title}” from the local library?`
+              : "Retirer « " + item.title + " » de la bibliothèque locale ?",
+          )
         ) {
           await request("delete", id);
           await refresh();
@@ -138,6 +152,16 @@ export function library(capture, load, save) {
     $("projectName").value.trim() || $("prefix").value.trim() || "Texturer";
   const project = async () =>
     new Blob([JSON.stringify(await capture())], { type: "application/json" });
+  let timer;
+  $("recover").onclick = async () => {
+    try {
+      const item = await request("get", "recovery");
+      if (!item) throw Error("Aucune sauvegarde disponible");
+      await open(item.blob);
+    } catch (e) {
+      alert(translate(e.message));
+    }
+  };
   $("shelf").onclick = guard(async () => {
     $("library").showModal();
     await refresh();
@@ -163,4 +187,24 @@ export function library(capture, load, save) {
     $("openProject").value = "";
     if (f) await open(f);
   });
+  return () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        await request(
+          "put",
+          {
+            title: "Récupération automatique",
+            thumb: $("thumb").src,
+            blob: await project(),
+          },
+          "recovery",
+        );
+        $("recover").title = "Sauvegarde " + new Date().toLocaleTimeString();
+      } catch (e) {
+        $("recover").textContent = "Échec sauvegarde";
+        $("recover").title = e.message;
+      }
+    }, 2400);
+  };
 }

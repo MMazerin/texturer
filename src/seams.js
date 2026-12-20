@@ -1,11 +1,12 @@
 // Find a low-error cut across each pair of overlapping strips. The final
 // period is shorter than the source and is resampled to the requested size.
-export function quilt(a, n, amount) {
+export function quilt(a, n, amount, axis) {
   const w = Math.max(6, Math.round(n * amount * 0.32)),
     period = n - w,
     feather = Math.max(1, Math.floor(w * 0.09));
   const tmp = new Uint8ClampedArray(a.length);
   for (const horizontal of [true, false]) {
+    if (axis !== undefined && horizontal !== axis) continue;
     const at = (x, y) => 4 * (horizontal ? y * n + x : x * n + y);
     let prev = new Float64Array(w),
       next = new Float64Array(w);

@@ -11,7 +11,7 @@ from bpy_extras.io_utils import ImportHelper
 def build_material(path):
     base = Path(path)
     if not base.name.endswith("_BaseColor.png"):
-        raise ValueError("Choisir le fichier *_BaseColor.png du pack extrait")
+        raise ValueError("Choisir le fichier *_BaseColor.png du pack extrait / Select *_BaseColor.png from the extracted pack")
     prefix = base.name[:-len("_BaseColor.png")]
 
     def image_path(channel):
@@ -19,11 +19,11 @@ def build_material(path):
 
     normals = [c for c in ("Normal_GL", "Normal_DX") if image_path(c).is_file()]
     if len(normals) != 1:
-        raise ValueError("Conserver une seule normale GL ou DX dans le dossier")
+        raise ValueError("Conserver une seule normale GL ou DX dans le dossier / Keep one GL or DX normal map in the folder")
     orm = image_path("ORM").is_file()
     required = ["BaseColor", normals[0]] + (["ORM"] if orm else ["Roughness", "Metallic"])
     if not all(image_path(k).is_file() for k in required):
-        raise ValueError("Pack incomplet")
+        raise ValueError("Pack incomplet / Incomplete pack")
     mat = bpy.data.materials.new(prefix)
     mat.use_nodes = True
     tree = mat.node_tree
@@ -73,7 +73,7 @@ def build_material(path):
 
 class TEXTURER_OT_import(bpy.types.Operator, ImportHelper):
     bl_idname = "import_scene.texturer_pbr"
-    bl_label = "Importer une matière Texturer"
+    bl_label = "Importer une matière Texturer / Import Texturer material"
     bl_options = {'REGISTER', 'UNDO'}
     filename_ext = ".png"
     filter_glob: bpy.props.StringProperty(default="*_BaseColor.png", options={'HIDDEN'})
@@ -84,7 +84,7 @@ class TEXTURER_OT_import(bpy.types.Operator, ImportHelper):
             obj = context.active_object
             if obj and obj.type == "MESH" and obj.data.is_editable:
                 obj.data.materials.append(mat)
-            self.report({'INFO'}, f"Matériau créé · {mat.name}")
+            self.report({'INFO'}, f"Matériau créé / Material created · {mat.name}")
             return {'FINISHED'}
         except Exception as exc:
             self.report({'ERROR'}, str(exc))

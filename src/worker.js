@@ -1,3 +1,6 @@
+import { arrange } from "./tile.js";
+import { finish } from "./material.js";
+import { pack } from "./image.js";
 import { stack } from "./layers.js";
 import { heightPNG } from "./png16.js";
 import { photo } from "./image.js";
@@ -27,11 +30,11 @@ async function encodeLarge(result, n) {
 self.onmessage = async ({ data }) => {
   try {
     data.height16 = new Uint16Array(data.o.size ** 2);
-    if (data.o.size === 4096)
+    if (data.o.size >= 4096)
       postMessage({
         msg: data.low
           ? "Construction de la structure 3D…"
-          : "4K · Calcul du relief et des cartes…",
+          : "HD · Calcul du relief et des cartes…",
       });
     const result = data.low
       ? bake(data, (msg) => postMessage({ msg }))
@@ -46,13 +49,29 @@ self.onmessage = async ({ data }) => {
       );
       combine(result.maps, grain, o, !!data.texture);
     }
+    if (data.pbr) {
+      for (const [k, map] of Object.entries(data.pbr)) {
+        if (k === "ORM") {
+          for (let i = 0; i < map.length; i += 4)
+            for (const [j, id] of ["AO", "Roughness", "Metallic"].entries())
+              result.maps[id].fill(map[i + j], i, i + 3);
+        } else if (k === "Height") {
+          for (let i = 0; i < map.length; i += 4)
+            data.height16[i / 4] = map[i] * 257;
+          result.maps.Height = map;
+        } else if (k in result.maps) result.maps[k] = map;
+      }
+    }
     if (data.layers?.length)
       stack(result.maps, data.height16, data.o, data.layers);
+    if (data.o.fx) finish(result.maps, data.o);
+    if (data.pbr || data.o.fx?.led) pack(result.maps, data.o.size);
+    if (!data.low) arrange(result.maps, data.height16, data.o);
     result.engine = data.o.engine;
-    if (data.o.size === 4096)
-      postMessage({ msg: "4K · Encodage de la hauteur 16 bits…" });
+    if (data.o.size >= 4096)
+      postMessage({ msg: "HD · Encodage de la hauteur 16 bits…" });
     result.height = heightPNG(data.height16, data.o.size);
-    if (data.batch || data.o.size === 4096)
+    if (data.batch || data.o.size >= 4096)
       await encodeLarge(result, data.o.size);
     if (data.batch) result.maps = {};
     postMessage(result, [

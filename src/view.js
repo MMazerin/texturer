@@ -1,3 +1,5 @@
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -49,15 +51,28 @@ export function viewer(canvas) {
   resize();
   function geometry(index, low) {
     shape = index;
+    marker();
     obj.geometry.dispose();
     const g =
       index === 0
-        ? new RoundedBoxGeometry(1.65, 1.65, 1.65, 8, 0.15)
+        ? new RoundedBoxGeometry(1.65, 1.65, 1.65, 28, 0.15)
         : index === 1
           ? new T.SphereGeometry(1, 128, 96)
           : index === 2
-            ? new T.PlaneGeometry(1.95, 1.95)
-            : parse(low);
+            ? new T.PlaneGeometry(1.95, 1.95, 256, 256)
+            : parse(low, false, false);
+    if (index === 3 && !g.attributes.uv) {
+      g.computeBoundingBox();
+      const min = g.boundingBox.min,
+        span = g.boundingBox.getSize(new T.Vector3()),
+        pos = g.attributes.position;
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        uv[2 * i] = (pos.getX(i) - min.x) / (span.x || 1);
+        uv[2 * i + 1] = (pos.getY(i) - min.y) / (span.y || 1);
+      }
+      g.setAttribute("uv", new T.BufferAttribute(uv, 2));
+    }
     if (index === 3) {
       g.center();
       g.computeBoundingSphere();
@@ -69,6 +84,7 @@ export function viewer(canvas) {
   }
   function maps(images, dx, repeat) {
     for (const [slot, name] of Object.entries({
+      displacementMap: "Height",
       map: "BaseColor",
       normalMap: "Normal",
       roughnessMap: "Roughness",
@@ -79,7 +95,7 @@ export function viewer(canvas) {
       const tex = (material[slot] = new T.CanvasTexture(images[name]));
       if (slot === "map") tex.colorSpace = T.SRGBColorSpace;
       tex.wrapS = tex.wrapT = T.RepeatWrapping;
-      tex.repeat.set(repeat, repeat);
+      tex.repeat.set(...repeat);
       tex.anisotropy = 4;
     }
     material.normalScale.set(1, dx ? -1 : 1);
@@ -92,5 +108,154 @@ export function viewer(canvas) {
     lamp.position.set(Math.sin(a), 0.6, Math.cos(a));
     draw();
   }
-  return { geometry, maps, home, light, resize };
+  const initial = scene.environment;
+  let custom, ghost;
+  const dot = new T.Mesh(
+    new T.SphereGeometry(0.023, 12, 8),
+    new T.MeshBasicMaterial({ color: 0xff853c, depthTest: false }),
+  );
+  dot.visible = false;
+  dot.renderOrder = 10;
+  scene.add(dot);
+  function marker(i, d) {
+    dot.visible =
+      Number.isInteger(i) && i < obj.geometry.attributes.position.count;
+    if (dot.visible) {
+      const g = obj.geometry;
+      g.computeBoundingBox();
+      dot.position
+        .fromBufferAttribute(g.attributes.position, i)
+        .addScaledVector(
+          new T.Vector3().fromBufferAttribute(g.attributes.normal, i),
+          (d * g.boundingBox.getSize(new T.Vector3()).length()) / 100,
+        );
+    }
+    draw();
+  }
+  function pick(e) {
+    const rect = canvas.getBoundingClientRect(),
+      ray = new T.Raycaster();
+    ray.setFromCamera(
+      new T.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        1 - ((e.clientY - rect.top) / rect.height) * 2,
+      ),
+      cam,
+    );
+    const hit = ray.intersectObject(obj, false)[0];
+    if (!hit) return;
+    const pos = obj.geometry.attributes.position,
+      tmp = new T.Vector3();
+    let closest = Infinity,
+      vertex;
+    for (const i of [hit.face.a, hit.face.b, hit.face.c]) {
+      const d = tmp.fromBufferAttribute(pos, i).distanceToSquared(hit.point);
+      if (d < closest) {
+        closest = d;
+        vertex = i;
+      }
+    }
+    const ids = [],
+      point = tmp.fromBufferAttribute(pos, vertex).clone();
+    if (shape === 3)
+      for (let i = 0; i < pos.count; i++)
+        if (tmp.fromBufferAttribute(pos, i).distanceToSquared(point) < 1e-12)
+          ids.push(i);
+    return { uv: hit.uv, ids };
+  }
+  function overlay(mask, tint, k) {
+    if (!mask) {
+      if (ghost) {
+        scene.remove(ghost);
+        ghost.material.alphaMap.dispose();
+        ghost.material.dispose();
+        ghost = null;
+      }
+      draw();
+      return;
+    }
+    if (!ghost) {
+      const tex = new T.CanvasTexture(mask);
+      tex.wrapS = tex.wrapT = T.RepeatWrapping;
+      tex.repeat.set(...k);
+      ghost = new T.Mesh(
+        obj.geometry,
+        new T.MeshBasicMaterial({
+          color: tint,
+          alphaMap: tex,
+          transparent: true,
+          opacity: 0.8,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        }),
+      );
+      scene.add(ghost);
+    }
+    ghost.material.alphaMap.needsUpdate = true;
+    draw();
+  }
+  material.displacementScale = 0;
+  async function hdr(file) {
+    if (!file) {
+      scene.environment = initial;
+      custom?.dispose();
+      custom = null;
+      draw();
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const loader = /\.exr$/i.test(file.name)
+        ? new EXRLoader()
+        : new HDRLoader();
+      const texture = await loader.loadAsync(url);
+      const pm = new T.PMREMGenerator(renderer);
+      const target = pm.fromEquirectangular(texture);
+      pm.dispose();
+      texture.dispose();
+      custom?.dispose();
+      custom = target;
+      scene.environment = custom.texture;
+      draw();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  function shot() {
+    const ratio = renderer.getPixelRatio(),
+      aspect = cam.aspect;
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(2048, 2048, false);
+      cam.aspect = 1;
+      cam.updateProjectionMatrix();
+      renderer.setClearColor(0x23262c, 1);
+      draw();
+      return new Promise((ok) => canvas.toBlob(ok));
+    } finally {
+      renderer.setClearColor(0, 0);
+      renderer.setPixelRatio(ratio);
+      cam.aspect = aspect;
+      resize();
+    }
+  }
+  return {
+    geometry,
+    maps,
+    home,
+    light,
+    resize,
+    pick,
+    marker,
+    overlay,
+    hdr,
+    shot,
+    rotate: (flag) => (controls.enabled = flag),
+    depth: (v) => {
+      material.displacementScale = v;
+      material.displacementBias = -v * 0.5;
+      draw();
+    },
+  };
 }

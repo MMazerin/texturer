@@ -34,13 +34,21 @@ export async function readModel(files) {
         name: "TEXTURER_LOCAL",
         beforeRoot() {
           for (const mesh of parser.json.meshes || [])
-            for (const p of mesh.primitives) delete p.material;
+            for (const p of mesh.primitives)
+              if (p.material !== undefined) {
+                const m = parser.json.materials[p.material];
+                parser.json.materials[p.material] = {
+                  name: m.name || "Material_" + p.material,
+                };
+              }
         },
       }));
       root = (await loader.parseAsync(buf, "")).scene;
     }
     root.updateMatrixWorld(true);
-    const parts = [];
+    const parts = [],
+      ranges = [];
+    let start = 0;
     root.traverseVisible((obj) => {
       if (!obj.isMesh) return;
       if (obj.isInstancedMesh || obj.isSkinnedMesh)
@@ -76,6 +84,19 @@ export async function readModel(files) {
               a.array[j + a.itemSize] = t;
             }
         }
+      const materials = Array.isArray(obj.material)
+        ? obj.material
+        : [obj.material];
+      for (const sub of g.groups.length
+        ? g.groups
+        : [{ start: 0, count: g.attributes.position.count, materialIndex: 0 }])
+        ranges.push({
+          start: start + sub.start,
+          count: sub.count,
+          name: obj.name || "Mesh",
+          material: materials[sub.materialIndex]?.name || obj.name || "Default",
+        });
+      start += g.attributes.position.count;
       parts.push(g);
     });
     if (!parts.length) throw Error("Aucun maillage statique.");
@@ -84,7 +105,12 @@ export async function readModel(files) {
     const { position, normal, uv } = mergeGeometries(parts).attributes;
     return {
       file,
-      data: { position: position.array, normal: normal.array, uv: uv?.array },
+      data: {
+        parts: ranges,
+        position: position.array,
+        normal: normal.array,
+        uv: uv?.array,
+      },
     };
   } finally {
     urls.forEach((url) => URL.revokeObjectURL(url));

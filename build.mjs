@@ -46,7 +46,10 @@ writeFileSync(
     .replace("<!--panel-->", () => read("src/panel.html", "utf8"))
     .replace(
       "/*style*/",
-      () => read("src/style.css", "utf8") + read("src/panel.css", "utf8"),
+      () =>
+        read("src/style.css", "utf8") +
+        read("src/panel.css", "utf8") +
+        read("src/workbench.css", "utf8"),
     )
     .replace("/*app*/", () => js.replaceAll(/<\/script/gi, "<\\/script")),
 );
