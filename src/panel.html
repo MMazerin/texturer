@@ -1,0 +1,37 @@
+<aside id="panel">
+<div class="row"><strong>Calques</strong><span class="space"></span><button id="add" class="hot" title="Ajouter une matière">＋</button></div>
+<p id="layerHelp">Ajoutez une matière, puis peignez son masque.</p>
+<div id="stack"></div><div class="foundation">◇ &nbsp; Matière de base</div>
+<div id="inspector" hidden>
+<div class="row tools"><button id="raise" title="Monter">↑</button><button id="lower" title="Descendre">↓</button><button id="clone" title="Dupliquer">Copier</button><button id="remove" title="Retirer ce calque">Retirer</button></div>
+<input id="layerName" maxlength="48" aria-label="Nom du calque">
+<div class="row"><input type="color" id="tint" aria-label="Teinte"><label class="file" id="texLabel">Texture…<input id="tex" type="file" accept="image/*"></label><button id="untint" title="Retirer la texture">×</button></div>
+<select id="blend" aria-label="Mode de fusion"><option value="normal">Normal</option><option value="multiply">Produit</option><option value="screen">Écran</option><option value="overlay">Incrustation</option></select>
+<div id="alphaSlot"></div>
+<h3>Canaux actifs</h3>
+<div id="channels"><button data-channel="C">Couleur</button><button data-channel="R">Rugosité</button><button data-channel="M">Métal</button><button data-channel="H">Relief</button></div>
+<div id="paramSlot"></div>
+<h3>Masque</h3>
+<select id="mask"><option value="all">Surface entière</option><option value="height">Hauteurs</option><option value="cavity">Creux · AO</option><option value="edge">Arêtes · Courbure image</option></select>
+<label><input id="flip" type="checkbox"> Inverser le masque</label>
+<div class="row"><button id="brush">Peindre</button><label class="file">Importer<input id="maskFile" type="file" accept="image/*"></label><button id="unmask" title="Réinitialiser le masque">×</button></div>
+</div>
+<h3>Atelier</h3><button id="shelf">Bibliothèque et projets</button>
+<label class="file" id="batchLabel">Traiter des images par lot…<input id="batch" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" multiple></label>
+</aside>
+<dialog id="paintBox">
+<div class="row"><b id="paintTitle"></b><span class="space"></span><button id="undo">Annuler le trait</button></div>
+<div id="paintArea"><canvas id="paint" width="1024" height="1024"></canvas><canvas id="guide" width="1024" height="1024"></canvas></div>
+<div class="row">Taille <input id="radiusPx" type="range" min="2" max="200" value="60"><select id="ink"><option value="255">Blanc</option><option value="128">Gris</option><option value="0">Noir</option></select><button id="flood">Remplir</button></div>
+<p id="legend"></p>
+<div class="row"><button id="discard">Fermer</button><span class="space"></span><button id="apply" class="hot">Appliquer</button></div>
+</dialog>
+<dialog id="library">
+<div class="row"><strong>Bibliothèque</strong><span class="space"></span><button id="closeShelf">Fermer</button></div>
+<p>Projets conservés dans ce navigateur. Gardez une copie sur disque.</p>
+<div class="row"><input id="projectName" maxlength="64" placeholder="Nom du matériau"><button class="hot" id="store">Ajouter</button></div>
+<div id="cards"></div>
+<div class="row"><button id="downloadProject">Enregistrer le projet</button><label class="file">Ouvrir…<input id="openProject" type="file" accept=".texturer"></label></div>
+<p id="shelfStatus" role="status"></p>
+</dialog>
+<dialog id="batchBox"><strong>Traitement par lot</strong><p id="batchStatus"></p><button id="batchStop">Annuler</button></dialog>

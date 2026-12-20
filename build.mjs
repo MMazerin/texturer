@@ -31,6 +31,22 @@ writeFileSync(
         licenses.replaceAll("&", "&amp;").replaceAll("<", "&lt;") +
         "</pre></body>",
     )
-    .replace("/*style*/", () => read("src/style.css", "utf8"))
+    .replace(
+      'src="mm.png"',
+      'src="data:image/png;base64,' +
+        read("src/mm.png").toString("base64") +
+        '"',
+    )
+    .replace(
+      'href="mm.ico"',
+      'href="data:image/x-icon;base64,' +
+        read("src/mm.ico").toString("base64") +
+        '"',
+    )
+    .replace("<!--panel-->", () => read("src/panel.html", "utf8"))
+    .replace(
+      "/*style*/",
+      () => read("src/style.css", "utf8") + read("src/panel.css", "utf8"),
+    )
     .replace("/*app*/", () => js.replaceAll(/<\/script/gi, "<\\/script")),
 );

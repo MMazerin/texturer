@@ -1,3 +1,5 @@
+import { quilt } from "./seams.js";
+import { gpuNormal } from "./gpu.js";
 export const clamp = (x) => Math.min(1, Math.max(0, x));
 export function buffers(n, names) {
   return Object.fromEntries(
@@ -57,7 +59,8 @@ function blur(a, n, r) {
 export function photo(a, o, height16, detailOnly = false) {
   const n = o.size,
     N = n * n;
-  tile(a, n, o.tile);
+  if (o.seams === "cut" && o.tile > 0) quilt(a, n, o.tile);
+  else tile(a, n, o.tile);
   const m = buffers(
     n,
     detailOnly
@@ -99,6 +102,8 @@ export function photo(a, o, height16, detailOnly = false) {
     put(m.Roughness, i, o.rough + (avg - l[i]) * o.variation);
     if (!detailOnly) put(m.Metallic, i, o.metal);
   }
+  const gpu = o.gpu && gpuNormal(h, m.Normal, o);
+  o.engine = gpu ? "WebGL 2" : "CPU";
   const near = blur(h, n, Math.max(1, n >> 7)),
     far = blur(h, n, Math.max(2, n >> 5));
   for (let y = 0; y < n; y++)
@@ -108,10 +113,12 @@ export function photo(a, o, height16, detailOnly = false) {
         R = h[y * n + ((x + 1) % n)],
         U = h[(i + N - n) % N],
         D = h[(i + n) % N];
-      const dx = (L - R) * o.strength,
-        dy = (D - U) * o.strength,
-        z = 0.5 / Math.hypot(dx, dy, 1);
-      put(m.Normal, i, 0.5 + dx * z, 0.5 + (o.dx ? -1 : 1) * dy * z, 0.5 + z);
+      if (!gpu) {
+        const dx = (L - R) * o.strength,
+          dy = (D - U) * o.strength,
+          z = 0.5 / Math.hypot(dx, dy, 1);
+        put(m.Normal, i, 0.5 + dx * z, 0.5 + (o.dx ? -1 : 1) * dy * z, 0.5 + z);
+      }
       put(
         m.AO,
         i,

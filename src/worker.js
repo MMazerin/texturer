@@ -1,3 +1,4 @@
+import { stack } from "./layers.js";
 import { heightPNG } from "./png16.js";
 import { photo } from "./image.js";
 import { bake } from "./bake.js";
@@ -12,7 +13,7 @@ async function encodeLarge(result, n) {
   const names = Object.keys(result.maps);
   for (const [i, name] of names.entries()) {
     postMessage({
-      msg: "4K · Encodage " + (i + 1) + " / " + names.length + " · " + name,
+      msg: "Encodage " + (i + 1) + " / " + names.length + " · " + name,
     });
     src.putImageData(new ImageData(result.maps[name], n, n), 0, 0);
     dst.clearRect(0, 0, 1024, 1024);
@@ -45,10 +46,15 @@ self.onmessage = async ({ data }) => {
       );
       combine(result.maps, grain, o, !!data.texture);
     }
+    if (data.layers?.length)
+      stack(result.maps, data.height16, data.o, data.layers);
+    result.engine = data.o.engine;
     if (data.o.size === 4096)
       postMessage({ msg: "4K · Encodage de la hauteur 16 bits…" });
     result.height = heightPNG(data.height16, data.o.size);
-    if (data.o.size === 4096) await encodeLarge(result, data.o.size);
+    if (data.batch || data.o.size === 4096)
+      await encodeLarge(result, data.o.size);
+    if (data.batch) result.maps = {};
     postMessage(result, [
       result.height.buffer,
       ...Object.values(result.maps).map((a) => a.buffer),

@@ -1,4 +1,8 @@
 import { zipSync, strToU8 } from "fflate";
+import { batches } from "./batch.js";
+import { panel } from "./panel.js";
+import { readModel } from "./import.js";
+import { library, encodeMesh, encodeImage } from "./projects.js";
 import { viewer } from "./view.js";
 import { terrazzo, relief } from "./examples.js";
 const $ = (id) => document.getElementById(id);
@@ -24,6 +28,8 @@ let heightPNG,
   generation = 0,
   stats;
 const previous = {};
+const studio = panel(dirty, () => ({ low, preview: images.BaseColor }), status);
+$("gpu").onchange = $("seams").onchange = dirty;
 const labels = {
   FormNormal: "Forme",
   BaseColor: "Couleur",
@@ -127,6 +133,8 @@ function read() {
   const o = {
     size: +$("size").value,
     crop: $("crop").value,
+    seams: $("seams").value,
+    gpu: $("gpu").checked,
     dx: $("format").selectedIndex === 1,
     invert: $("invert")?.checked,
   };
@@ -195,7 +203,10 @@ function run(draft = false) {
   lock(true);
   updateResolution();
   if (model && (!low || !high))
-    return status("Choisissez les deux OBJ ou utilisez l’exemple 3D.", true);
+    return status(
+      "Choisissez les deux maillages ou utilisez l’exemple 3D.",
+      true,
+    );
   const o = read();
   if (draft) o.size = 1024;
   status(model ? "Projection des maillages…" : "Calcul des textures…");
@@ -234,7 +245,11 @@ function run(draft = false) {
     render();
     if (!three || (model && !stats.hits)) mode(false);
     $("res").textContent =
-      o.size + "² · " + Object.keys(images).length + " cartes";
+      o.size +
+      "² · " +
+      Object.keys(images).length +
+      " cartes" +
+      (data.engine ? " · " + data.engine : "");
     status(
       stats
         ? stats.hits +
@@ -261,6 +276,7 @@ function run(draft = false) {
         texture: color ? pixels(color, o.size) : null,
       }
     : { o, image: pixels(bitmap, o.size, o.crop) };
+  Object.assign(payload, studio.payload());
   worker.postMessage(
     payload,
     [payload.image, payload.grain, payload.texture]
@@ -370,7 +386,8 @@ function change(isMesh) {
   $("res").textContent = "";
   $("map").width = 1;
   $("gl").style.visibility = "hidden";
-  $("source").hidden = model;
+  $("process").hidden = $("source").hidden = model;
+  $("cageTools").hidden = !model;
   $("models").hidden = $("run").hidden = !model;
   $("photo").classList.toggle("on", !model);
   $("mesh").classList.toggle("on", model);
@@ -386,6 +403,7 @@ function change(isMesh) {
   else run();
 }
 function example() {
+  studio.clearCage();
   low = relief(1);
   high = relief(96);
   color = null;
@@ -401,15 +419,19 @@ function thumb() {
   drawSource(c.getContext("2d"), bitmap, 120, $("crop").value);
   $("thumb").src = c.toDataURL();
 }
-async function load(id, file) {
+async function load(id, file, files) {
   if (!file) return;
   const gen = generation;
   try {
     if (id === "low" || id === "high") {
-      const text = await file.text();
+      const decoded = await readModel(files);
+      file = decoded.file;
+      const text = decoded.data;
       if (gen !== generation) return;
-      if (id === "low") low = text;
-      else high = text;
+      if (id === "low") {
+        low = text;
+        studio.clearCage();
+      } else high = text;
     } else {
       const img = await createImageBitmap(file);
       if (gen !== generation) {
@@ -433,7 +455,7 @@ async function load(id, file) {
 }
 for (const id of ["low", "high", "color", "input"])
   $(id).onchange = (e) => {
-    load(id, e.target.files[0]);
+    load(id, e.target.files[0], [...e.target.files]);
     e.target.value = "";
   };
 $("drop").ondragover = (e) => e.preventDefault();
@@ -605,6 +627,8 @@ function restore(o) {
     throw Error("Résolution incorrecte");
   $("size").value = o.size;
   if (!model) {
+    $("seams").value = o.seams === "cut" ? "cut" : "blend";
+    $("gpu").checked = !!o.gpu;
     $("crop").value = o.crop === "center" ? "center" : "stretch";
     thumb();
   }
@@ -652,6 +676,78 @@ $("load").onchange = async (e) => {
     status("Réglages invalides · " + e.message, true);
   }
 };
+batches(
+  url,
+  () => (model ? previous[false] : read()),
+  studio,
+  pixels,
+  filename,
+  save,
+  status,
+);
+library(
+  async () => ({
+    version: 1,
+    model,
+    options: read(),
+    other: previous[!model],
+    image: encodeImage(bitmap),
+    color: encodeImage(color),
+    low: await encodeMesh(low),
+    high: await encodeMesh(high),
+    names: ["fileName", "lowName", "highName", "colorName"].map(
+      (id) => $(id).textContent,
+    ),
+    prefix: $("prefix").value,
+    pack: $("packMode").value,
+    ...studio.save(),
+  }),
+  async (p) => {
+    for (const o of [p.options, p.other].filter(Boolean))
+      if (![256, 512, 1024, 2048, 4096].includes(o.size))
+        throw Error("Résolution de projet invalide");
+    if (p.model && !p.other) throw Error("Réglages image manquants");
+    stop();
+    generation++;
+    bitmap = p.image;
+    color = p.color;
+    low = p.low;
+    high = p.high;
+    meshShown = "";
+    studio.restore(p.layers, p.cage);
+    $("prefix").value = p.prefix;
+    $("packMode").value = p.pack;
+    ["fileName", "lowName", "highName", "colorName"].forEach(
+      (id, i) => ($(id).textContent = p.names[i]),
+    );
+    previous[!!p.model] = p.options;
+    if (model !== !!p.model) {
+      model = !!p.model;
+      $("process").hidden = $("source").hidden = model;
+      $("models").hidden = $("cageTools").hidden = !model;
+      $("mesh").classList.toggle("on", model);
+      $("photo").classList.toggle("on", !model);
+    }
+    $("shape").options[3].hidden = !model;
+    $("shape").selectedIndex = 0;
+    three?.geometry(0);
+    previous[!model] = p.other;
+    settings();
+    restore(p.options);
+    thumb();
+    closeInspect();
+    images = {};
+    fullFiles = {};
+    options = null;
+    $("strip").replaceChildren();
+    $("map").width = 1;
+    $("gl").style.visibility = "hidden";
+    $("res").textContent = "";
+    if (model && p.options.size !== 4096) run();
+    else dirty();
+  },
+  save,
+);
 $("run").hidden = true;
 settings();
 thumb();

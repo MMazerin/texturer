@@ -10,8 +10,9 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test tests/core.test.js",
+    "test": "node --test tests/core.test.js tests/materials.test.js",
     "check": "node tests/browser.js",
-    "check:4k": "node tests/4k.js"
+    "check:4k": "node tests/4k.js",
+    "check:studio":"node tests/studio.js"
   }
 }

@@ -31,7 +31,10 @@ function expand(m, mask, n, width, height16) {
     }
   }
 }
-export function bake({ low, high, texture, o, height16 }, progress = () => {}) {
+export function bake(
+  { low, high, texture, o, height16, cage },
+  progress = () => {},
+) {
   const dst = parse(low),
     src = parse(high, false, !!texture),
     tree = new MeshBVH(src);
@@ -110,9 +113,17 @@ export function bake({ low, high, texture, o, height16 }, progress = () => {}) {
         if (++done % 8192 === 0) progress(done + " pixels UV");
         blend(P, position, a, b, c);
         blend(N, normal, a, b, c).normalize();
-        ray.origin.copy(P).addScaledVector(N, front);
+        const scale = cage
+          ? cage.data[
+              4 *
+                (Math.floor((y * cage.width) / n) * cage.width +
+                  Math.floor((x * cage.width) / n))
+            ] / 128
+          : 1;
+        const offset = front * scale;
+        ray.origin.copy(P).addScaledVector(N, offset);
         ray.direction.copy(N).negate();
-        const hit = tree.raycastFirst(ray, DoubleSide, 0, front + back);
+        const hit = tree.raycastFirst(ray, DoubleSide, 0, offset + back);
         if (!hit) {
           miss++;
           mask[i] = 2;
@@ -142,8 +153,12 @@ export function bake({ low, high, texture, o, height16 }, progress = () => {}) {
           0.5 + 0.5 * S.z,
         );
         const height =
-          0.5 + (0.5 * (front - hit.distance)) / Math.max(front, back);
-        if (height16) height16[i] = Math.round(height * 65535);
+          0.5 + (0.5 * (offset - hit.distance)) / Math.max(front, back);
+        if (height16)
+          height16[i] = Math.max(
+            0,
+            Math.min(65535, Math.round(height * 65535)),
+          );
         put(m.Height, i, height);
         if (texture) {
           const j =
