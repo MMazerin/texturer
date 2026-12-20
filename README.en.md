@@ -37,13 +37,15 @@ Extract each pack separately with one normal variant. Select the BaseColor PNG.
 
 - [Blender 5.3.1](integrations/texturer_blender.py) — Run in the text editor or install as a legacy add-on. File → Import → Texturer PBR adds a material slot on the active mesh without reassigning faces. DX green is inverted and AO stays disconnected.
 - [Unreal Editor 5.9](integrations/texturer_unreal.py) — Enable Python Editor Script Plugin and adapt both paths below. Creates and saves assets under /Game/Texturer without scene assignment. Connects AO, roughness and metallic and flips green for GL. Graph creation tested offscreen without saving. Verify persistence and rendering separately.
-- [Cinema 4D 2027 and Redshift](integrations/texturer_redshift.py) — Run in Script Manager with a GL pack and separate channels. Syntax checked only. For Pixotope use DX and ORM off air. Pixotope import is untested.
+- [Cinema 4D 2027 and Redshift](integrations/texturer_redshift.py) — Run in Script Manager with a GL pack and separate channels. Material creation tested in an in-memory document in Cinema 4D 2027.1.1. Rendering and reopening still need testing. For Pixotope use DX and ORM off air. Import tested off air in Pixotope 26.2.1 (Unreal 5.7.4) using the Performance sample. The Unreal importer uses Interchange directly when the engine path contains “Pixotope”. For renamed installations, pass `direct=True` to `import_material`. The standard AssetTools path triggered a Slate error in commandlet mode. Both GL and DX packs with ORM were tested without saving. Broadcast output was not evaluated.
 
 ```python
 import runpy
 module = runpy.run_path("D:/Outils/texturer_unreal.py")
 module["import_material"]("D:/Materiaux/Pierre_BaseColor.png")
 ```
+
+To reproduce both exports, run `node tests/profiles.js` after installing Chromium. It checks ZIP entries and extracts the required files to .qa/Redshift and .qa/Pixotope. Then run tests/redshift.py in Cinema 4D and tests/unreal.py in the Python-enabled editor after check:studio. Neither host test saves the material.
 
 ## Local MCP
 

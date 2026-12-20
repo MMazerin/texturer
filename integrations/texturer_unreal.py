@@ -4,7 +4,10 @@ import re
 import unreal as ue
 
 
-def import_material(base_color, save=True):
+def import_material(base_color, save=True, direct=None):
+    if direct is None:
+        engine = ue.Paths.convert_relative_path_to_full(ue.Paths.engine_dir())
+        direct = "pixotope" in engine.lower()
     base = Path(base_color).resolve()
     if not base.name.endswith("_BaseColor.png"):
         raise ValueError("Choisir / Select *_BaseColor.png")
@@ -30,12 +33,20 @@ def import_material(base_color, save=True):
     edit = ue.MaterialEditingLibrary
     textures = {}
     for channel in channels:
-        task = ue.AssetImportTask()
-        for key, value in dict(filename=path(channel).as_posix(), automated=True,
-                               destination_path=target, replace_existing=False, save=False).items():
-            task.set_editor_property(key, value)
-        tools.import_asset_tasks([task])
-        textures_found = [x for x in task.get_objects() if isinstance(x, ue.Texture2D)]
+        if direct:
+            manager = ue.InterchangeManager.get_interchange_manager_scripted()
+            source = ue.InterchangeManager.create_source_data(path(channel).as_posix())
+            params = ue.ImportAssetParameters()
+            params.set_editor_property("is_automated", True)
+            objects = manager.import_asset(target, source, params) or []
+        else:
+            task = ue.AssetImportTask()
+            for key, value in dict(filename=path(channel).as_posix(), automated=True,
+                                   destination_path=target, replace_existing=False, save=False).items():
+                task.set_editor_property(key, value)
+            tools.import_asset_tasks([task])
+            objects = task.get_objects()
+        textures_found = [x for x in objects if isinstance(x, ue.Texture2D)]
         if len(textures_found) != 1:
             raise RuntimeError(f"Échec import / Import failed {channel}")
         tex = textures[channel] = textures_found[0]

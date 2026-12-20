@@ -4,8 +4,8 @@ import c4d
 import maxon
 
 
-def main():
-    selection = c4d.storage.LoadDialog(title="Choisir / Select *_BaseColor.png")
+def main(selection=None, document=None):
+    selection = selection or c4d.storage.LoadDialog(title="Choisir / Select *_BaseColor.png")
     if not selection:
         return
     base = Path(selection)
@@ -43,8 +43,11 @@ def main():
                 color = bump.GetOutputs().FindChild(core + "bumpmap.out")
             color.Connect(shader.GetInputs().FindChild(core + "standardmaterial." + port))
         transaction.Commit()
-    c4d.documents.GetActiveDocument().InsertMaterial(mat)
-    c4d.EventAdd()
+    doc = document if document is not None else c4d.documents.GetActiveDocument()
+    doc.InsertMaterial(mat)
+    if document is None:
+        c4d.EventAdd()
+    return mat
 
 
 if __name__ == "__main__":

@@ -89,7 +89,9 @@ module["import_material"]("D:/Materiaux/Pierre_BaseColor.png")
 
 ## Cinema 4D et Pixotope
 
-Dans le gestionnaire de scripts de Cinema 4D, lancer [l’importeur Redshift](integrations/texturer_redshift.py) et sélectionner BaseColor du pack GL avec canaux séparés. Syntaxe vérifiée, graphe à valider dans Cinema 4D 2027. Pour Pixotope, utiliser le pack DX et ORM hors antenne. Import dans Pixotope non testé.
+Dans le gestionnaire de scripts de Cinema 4D, lancer [l’importeur Redshift](integrations/texturer_redshift.py) et sélectionner BaseColor du pack GL avec canaux séparés. Création du matériau vérifiée dans un document en mémoire sous Cinema 4D 2027.1.1. Le rendu et la réouverture restent à tester. Pour Pixotope, utiliser le pack DX et ORM hors antenne. Import vérifié dans Pixotope 26.2.1 (Unreal 5.7.4), hors antenne sur l’exemple Performance. L’importeur Unreal sélectionne Interchange directement quand le chemin du moteur contient « Pixotope ». Pour une installation renommée, passer `direct=True` à `import_material`. Le parcours standard via AssetTools a provoqué une erreur Slate en ligne de commande. Les deux packs GL et DX avec ORM ont été vérifiés sans sauvegarde. Aucun contrôle de la sortie antenne.
+
+Pour reproduire les exports, lancer `node tests/profiles.js` après installation de Chromium. Ce test contrôle les fichiers des ZIP et extrait les entrées utiles dans .qa/Redshift et .qa/Pixotope. Lancer ensuite tests/redshift.py dans Cinema 4D et tests/unreal.py dans l’éditeur avec Python activé après check:studio. Les tests hôtes ne sauvegardent pas de matériau.
 
 ## MCP local
 
