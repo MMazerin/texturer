@@ -2,18 +2,53 @@ import { heightPNG } from "./png16.js";
 import { photo } from "./image.js";
 import { bake } from "./bake.js";
 import { combine } from "./combine.js";
-self.onmessage = ({ data }) => {
+// Encode one large map at a time. Only 1K previews go to WebGL.
+async function encodeLarge(result, n) {
+  const source = new OffscreenCanvas(n, n),
+    preview = new OffscreenCanvas(1024, 1024);
+  const src = source.getContext("2d", { willReadFrequently: true }),
+    dst = preview.getContext("2d", { willReadFrequently: true });
+  result.files = {};
+  const names = Object.keys(result.maps);
+  for (const [i, name] of names.entries()) {
+    postMessage({
+      msg: "4K · Encodage " + (i + 1) + " / " + names.length + " · " + name,
+    });
+    src.putImageData(new ImageData(result.maps[name], n, n), 0, 0);
+    dst.clearRect(0, 0, 1024, 1024);
+    dst.drawImage(source, 0, 0, 1024, 1024);
+    result.maps[name] = dst.getImageData(0, 0, 1024, 1024).data;
+    if (name !== "Height")
+      result.files[name] = await source.convertToBlob({ type: "image/png" });
+  }
+  result.previewSize = 1024;
+}
+self.onmessage = async ({ data }) => {
   try {
     data.height16 = new Uint16Array(data.o.size ** 2);
+    if (data.o.size === 4096)
+      postMessage({
+        msg: data.low
+          ? "Construction de la structure 3D…"
+          : "4K · Calcul du relief et des cartes…",
+      });
     const result = data.low
       ? bake(data, (msg) => postMessage({ msg }))
       : { maps: photo(data.image, data.o, data.height16) };
     if (data.grain) {
       const { o, base } = data;
-      const grain = photo(data.grain, { ...base, size: o.size, dx: o.dx });
+      const grain = photo(
+        data.grain,
+        { ...base, size: o.size, dx: o.dx },
+        null,
+        true,
+      );
       combine(result.maps, grain, o, !!data.texture);
     }
+    if (data.o.size === 4096)
+      postMessage({ msg: "4K · Encodage de la hauteur 16 bits…" });
     result.height = heightPNG(data.height16, data.o.size);
+    if (data.o.size === 4096) await encodeLarge(result, data.o.size);
     postMessage(result, [
       result.height.buffer,
       ...Object.values(result.maps).map((a) => a.buffer),

@@ -5,6 +5,9 @@ const $ = (id) => document.getElementById(id);
 const url = URL.createObjectURL(
   new Blob([workerSource], { type: "text/javascript" }),
 );
+let fullFiles = {},
+  inspectURL,
+  inspectId = 0;
 let heightPNG,
   model = false,
   bitmap = terrazzo(),
@@ -123,6 +126,7 @@ function settings() {
 function read() {
   const o = {
     size: +$("size").value,
+    crop: $("crop").value,
     dx: $("format").selectedIndex === 1,
     invert: $("invert")?.checked,
   };
@@ -140,29 +144,60 @@ function stop() {
   $("cancel").hidden = true;
   $("run").disabled = false;
 }
+function updateResolution() {
+  const large = +$("size").value === 4096;
+  $("hint").hidden = !large;
+  $("run").hidden = !model && !large;
+  $("run").textContent = large
+    ? "Calculer en 4K"
+    : model
+      ? "Calculer la projection"
+      : "Recalculer";
+  $(large ? "hint" : "settings").after($("run"));
+  return large;
+}
 function dirty() {
+  const large = updateResolution();
   stop();
   lock(true);
   if (!model) {
     status("Actualisation…");
-    timer = setTimeout(run, 140);
+    timer = setTimeout(() => run(large), 180);
   } else status("Paramètres modifiés · Relancer la projection");
 }
-function pixels(img, n) {
+function drawSource(g, img, n, crop) {
+  if (crop === "center") {
+    const side = Math.min(img.width, img.height);
+    g.drawImage(
+      img,
+      (img.width - side) / 2,
+      (img.height - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      n,
+      n,
+    );
+  } else g.drawImage(img, 0, 0, n, n);
+}
+function pixels(img, n, crop) {
   const c = document.createElement("canvas");
   c.width = c.height = n;
   const g = c.getContext("2d");
-  g.drawImage(img, 0, 0, n, n);
-  return g.getImageData(0, 0, n, n).data;
+  drawSource(g, img, n, crop);
+  const data = g.getImageData(0, 0, n, n).data;
+  c.width = 0;
+  return data;
 }
-function run() {
+function run(draft = false) {
   stop();
   lock(true);
-  $("run").hidden = !model;
-  $("run").textContent = "Calculer la projection";
+  updateResolution();
   if (model && (!low || !high))
     return status("Choisissez les deux OBJ ou utilisez l’exemple 3D.", true);
   const o = read();
+  if (draft) o.size = 1024;
   status(model ? "Projection des maillages…" : "Calcul des textures…");
   $("cancel").hidden = false;
   $("run").disabled = true;
@@ -176,18 +211,17 @@ function run() {
     stop();
     if (data.error) return status(data.error, true);
     $("gl").style.visibility = "";
+    closeInspect();
+    fullFiles = data.files || {};
     heightPNG = data.height;
     options = o;
     stats = data.stats;
     images = {};
     for (const [name, array] of Object.entries(data.maps)) {
       const c = (images[name] = document.createElement("canvas"));
-      c.width = c.height = o.size;
-      c.getContext("2d").putImageData(
-        new ImageData(array, o.size, o.size),
-        0,
-        0,
-      );
+      const side = data.previewSize || o.size;
+      c.width = c.height = side;
+      c.getContext("2d").putImageData(new ImageData(array, side, side), 0, 0);
     }
     if (model && meshShown !== low) {
       meshShown = low;
@@ -214,19 +248,24 @@ function run() {
           : "Mode 2D · WebGL indisponible",
       stats && !!(stats.miss || stats.overlap),
     );
-    lock(false);
+    if (draft) status("Aperçu 1K · Cliquez sur Calculer en 4K pour exporter.");
+    lock(draft);
   };
+  const payload = model
+    ? {
+        o,
+        low,
+        high,
+        grain: o.detail ? pixels(bitmap, o.size, previous[false].crop) : null,
+        base: previous[false],
+        texture: color ? pixels(color, o.size) : null,
+      }
+    : { o, image: pixels(bitmap, o.size, o.crop) };
   worker.postMessage(
-    model
-      ? {
-          o,
-          low,
-          high,
-          grain: o.detail ? pixels(bitmap, o.size) : null,
-          base: previous[false],
-          texture: color ? pixels(color, o.size) : null,
-        }
-      : { o, image: pixels(bitmap, o.size) },
+    payload,
+    [payload.image, payload.grain, payload.texture]
+      .filter(Boolean)
+      .map((a) => a.buffer),
   );
 }
 function strip() {
@@ -240,6 +279,7 @@ function strip() {
     b.title = name;
     b.classList.toggle("on", key === name);
     b.onclick = () => {
+      closeInspect();
       key = name;
       for (const btn of $("strip").children)
         btn.classList.toggle("on", btn === b);
@@ -266,7 +306,48 @@ function render() {
   if (options) three?.maps(images, options.dx, parseInt($("repeat").value));
   flat();
 }
+function closeInspect() {
+  inspectId++;
+  $("detailView").hidden = true;
+  $("native").classList.remove("on");
+  $("repeat").disabled = false;
+  $("full").removeAttribute("src");
+  if (inspectURL) URL.revokeObjectURL(inspectURL);
+  inspectURL = null;
+}
+$("native").onclick = async () => {
+  if (!$("detailView").hidden) return closeInspect();
+  if (!images[key]) return;
+  const id = ++inspectId,
+    box = $("detailView"),
+    img = $("full");
+  const blob =
+    key === "Height"
+      ? new Blob([heightPNG], { type: "image/png" })
+      : fullFiles[key] || (await png(images[key]));
+  if (id !== inspectId) return;
+  img.onload = () => {
+    if (id === inspectId) {
+      box.scrollLeft = (img.width - box.clientWidth) / 2;
+      box.scrollTop = (img.height - box.clientHeight) / 2;
+    }
+  };
+  box.hidden = false;
+  $("native").classList.add("on");
+  $("repeat").disabled = true;
+  img.src = inspectURL = URL.createObjectURL(blob);
+};
+const box = $("detailView");
+box.onpointerdown = (e) => box.setPointerCapture(e.pointerId);
+box.onpointermove = (e) => {
+  if (box.hasPointerCapture(e.pointerId)) {
+    box.scrollLeft -= e.movementX;
+    box.scrollTop -= e.movementY;
+  }
+};
 function mode(enable) {
+  closeInspect();
+  $("native").hidden = enable;
   $("gl").hidden = $("lightbar").hidden = $("shape").hidden = !enable;
   $("map").hidden = enable;
   $("view").classList.toggle("on", enable);
@@ -281,6 +362,8 @@ function change(isMesh) {
   stop();
   model = isMesh;
   meshShown = "";
+  fullFiles = {};
+  heightPNG = null;
   options = null;
   images = {};
   $("strip").replaceChildren();
@@ -299,6 +382,7 @@ function change(isMesh) {
   settings();
   if (previous[model]) restore(previous[model]);
   if (model && !low && !high) example();
+  else if (updateResolution()) dirty();
   else run();
 }
 function example() {
@@ -308,12 +392,13 @@ function example() {
   $("lowName").textContent = "Plan.obj";
   $("highName").textContent = "Médaillon.obj";
   $("colorName").textContent = "Facultatif…";
-  run();
+  if (updateResolution()) dirty();
+  else run();
 }
 function thumb() {
   const c = document.createElement("canvas");
   c.width = c.height = 120;
-  c.getContext("2d").drawImage(bitmap, 0, 0, 120, 120);
+  drawSource(c.getContext("2d"), bitmap, 120, $("crop").value);
   $("thumb").src = c.toDataURL();
 }
 async function load(id, file) {
@@ -356,6 +441,10 @@ $("drop").ondrop = (e) => {
   e.preventDefault();
   load("input", e.dataTransfer.files[0]);
 };
+$("crop").onchange = () => {
+  thumb();
+  dirty();
+};
 $("sample").onclick = () => {
   bitmap = terrazzo();
   thumb();
@@ -373,6 +462,7 @@ $("photo").onclick = () => change(false);
 $("view").onclick = () => mode(true);
 $("flat").onclick = () => mode(false);
 $("home").onclick = () => {
+  closeInspect();
   three?.home();
   $("repeat").selectedIndex = 0;
   render();
@@ -394,11 +484,16 @@ $("reset").onclick = () => {
   dirty();
 };
 $("size").onchange = $("format").onchange = dirty;
-$("run").onclick = run;
+$("run").onclick = () => run();
 $("cancel").onclick = () => {
   stop();
   $("run").hidden = false;
-  $("run").textContent = model ? "Calculer la projection" : "Recalculer";
+  $("run").textContent =
+    +$("size").value === 4096
+      ? "Calculer en 4K"
+      : model
+        ? "Calculer la projection"
+        : "Recalculer";
   status("Calcul annulé · Relancer ou modifier un réglage");
 };
 $("preset").onchange = (e) => {
@@ -425,11 +520,19 @@ const png = (c) =>
   new Promise((resolve, reject) =>
     c.toBlob((b) => (b ? resolve(b) : reject(Error("PNG indisponible")))),
   );
-function filename(name, o) {
+function prefix() {
   return (
-    "Texturer_" +
+    $("prefix")
+      .value.trim()
+      .replace(/[^\p{L}\p{N}_-]+/gu, "_") || "Texturer"
+  );
+}
+function filename(name, o, stem = prefix()) {
+  return (
+    stem +
+    "_" +
     (name === "Height" ? "Height16" : name) +
-    (name === "Normal" ? (o.dx ? "_DX" : "_GL") : "") +
+    (["Normal", "FormNormal"].includes(name) ? (o.dx ? "_DX" : "_GL") : "") +
     ".png"
   );
 }
@@ -438,14 +541,30 @@ $("png").onclick = async () => {
   save(
     key === "Height"
       ? new Blob([heightPNG], { type: "image/png" })
-      : await png(images[key]),
+      : fullFiles[key] || (await png(images[key])),
     name,
   );
 };
 $("zip").onclick = async () => {
   const height = heightPNG,
+    originals = fullFiles,
     o = options,
-    entries = Object.entries(images),
+    stem = prefix(),
+    selection = {
+      all: null,
+      orm: ["BaseColor", "Normal", "ORM"],
+      separate: [
+        "BaseColor",
+        "Normal",
+        "Height",
+        "AO",
+        "Metallic",
+        "Roughness",
+      ],
+    }[$("packMode").value],
+    entries = Object.entries(images).filter(
+      ([name]) => !selection || selection.includes(name),
+    ),
     files = {
       "settings.json": strToU8(
         JSON.stringify(
@@ -460,26 +579,35 @@ $("zip").onclick = async () => {
         ),
       ),
     };
+  $("zip").disabled = true;
   status("Encodage PNG…");
   try {
     for (const [name, c] of entries)
-      files[filename(name, o)] =
+      files[filename(name, o, stem)] =
         name === "Height"
           ? height
-          : new Uint8Array(await (await png(c)).arrayBuffer());
+          : new Uint8Array(
+              await (originals[name] || (await png(c))).arrayBuffer(),
+            );
     save(
       new Blob([zipSync(files, { level: 0 })], { type: "application/zip" }),
-      "Texturer_" + o.size + ".zip",
+      stem + "_" + o.size + ".zip",
     );
     status("Pack exporté · " + entries.length + " cartes");
   } catch (e) {
     status(e.message, true);
+  } finally {
+    if (o === options) $("zip").disabled = $("png").disabled;
   }
 };
 function restore(o) {
-  if (!o || ![256, 512, 1024, 2048].includes(o.size))
+  if (!o || ![256, 512, 1024, 2048, 4096].includes(o.size))
     throw Error("Résolution incorrecte");
   $("size").value = o.size;
+  if (!model) {
+    $("crop").value = o.crop === "center" ? "center" : "stretch";
+    thumb();
+  }
   $("format").selectedIndex = o.dx ? 1 : 0;
   if ($("invert")) $("invert").checked = !!o.invert;
   for (const el of document.querySelectorAll("#settings input[type=range]")) {
@@ -514,7 +642,7 @@ $("load").onchange = async (e) => {
     if (cfg.mode !== (model ? "OBJ" : "image"))
       throw Error("Sélectionnez le bon onglet avant l’import.");
     if (model && cfg.base) {
-      if (![256, 512, 1024, 2048].includes(cfg.base.size))
+      if (![256, 512, 1024, 2048, 4096].includes(cfg.base.size))
         throw Error("Réglages image invalides");
       previous[false] = cfg.base;
     }

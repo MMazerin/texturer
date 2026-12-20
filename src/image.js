@@ -12,7 +12,7 @@ export function put(a, i, r, g = r, b = r) {
   a[i + 3] = 255;
 }
 export function pack(m, n) {
-  const a = (m.ORM = new Uint8ClampedArray(n * n * 4));
+  const a = (m.ORM ??= new Uint8ClampedArray(n * n * 4));
   for (let i = 0; i < a.length; i += 4) {
     a[i] = m.AO[i];
     a[i + 1] = m.Roughness[i];
@@ -50,24 +50,29 @@ function blur(a, n, r) {
       }
     }
     a = b;
-    b = new Float32Array(a.length);
+    if (s === 1) b = new Float32Array(a.length);
   }
   return a;
 }
-export function photo(a, o, height16) {
+export function photo(a, o, height16, detailOnly = false) {
   const n = o.size,
     N = n * n;
   tile(a, n, o.tile);
-  const m = buffers(n, [
-    "BaseColor",
-    "Normal",
-    "Height",
-    "Roughness",
-    "Metallic",
-    "AO",
-    "Curvature",
-    "Opacity",
-  ]);
+  const m = buffers(
+    n,
+    detailOnly
+      ? ["BaseColor", "Normal", "Roughness", "AO"]
+      : [
+          "BaseColor",
+          "Normal",
+          "Height",
+          "Roughness",
+          "Metallic",
+          "AO",
+          "Curvature",
+          "Opacity",
+        ],
+  );
   const l = new Float32Array(N);
   let avg = 0;
   for (let i = 0; i < N; i++) {
@@ -89,10 +94,10 @@ export function photo(a, o, height16) {
     );
     h[i] = clamp(0.5 + (o.invert ? -1 : 1) * o.contrast * (l[i] + delta - avg));
     if (height16) height16[i] = Math.round(65535 * h[i]);
-    put(m.Height, i, h[i]);
-    put(m.Opacity, i, a[j + 3] / 255);
+    if (!detailOnly) put(m.Height, i, h[i]);
+    if (!detailOnly) put(m.Opacity, i, a[j + 3] / 255);
     put(m.Roughness, i, o.rough + (avg - l[i]) * o.variation);
-    put(m.Metallic, i, o.metal);
+    if (!detailOnly) put(m.Metallic, i, o.metal);
   }
   const near = blur(h, n, Math.max(1, n >> 7)),
     far = blur(h, n, Math.max(2, n >> 5));
@@ -112,8 +117,9 @@ export function photo(a, o, height16) {
         i,
         1 - o.ao * (Math.max(0, near[i] - h[i]) + Math.max(0, far[i] - h[i])),
       );
-      put(m.Curvature, i, 0.5 + o.strength * (h[i] - (L + R + U + D) * 0.25));
+      if (!detailOnly)
+        put(m.Curvature, i, 0.5 + o.strength * (h[i] - (L + R + U + D) * 0.25));
     }
-  pack(m, n);
+  if (!detailOnly) pack(m, n);
   return m;
 }

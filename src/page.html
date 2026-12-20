@@ -6,6 +6,7 @@
 <div class="tabs"><button class="on" id="photo">▧ &nbsp; Image</button><button id="mesh">◇ &nbsp; Maillages</button></div>
 <div id="source">
 <label id="drop"><img id="thumb"><span><b id="fileName">Terrazzo azur</b><em>Importer une image</em></span><i>＋</i><input id="input" type="file" accept="image/png,image/jpeg,image/webp,image/bmp"></label>
+<select id="crop" aria-label="Cadrage de l’image"><option value="center">Recadrer au centre</option><option value="stretch">Étirer au carré</option></select>
 <div class="row"><button id="sample">Exemple</button><select id="preset"><option value="">Préréglages</option><option>Pierre</option><option>Bois</option><option>Acier</option><option>Peinture</option></select></div>
 </div>
 <div id="models" hidden>
@@ -16,13 +17,15 @@
 <div class="row"><button id="demo">Exemple 3D</button><button id="clear">Sans couleur</button></div>
 </div>
 <h3>Sortie <button id="reset">Réinitialiser</button></h3>
-<div class="row"><select id="size" aria-label="Résolution"><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select><select id="format" aria-label="Normales"><option>OpenGL +Y</option><option>DirectX −Y</option></select></div>
-<div id="settings"></div>
+<div class="row"><select id="size" aria-label="Résolution"><option>256</option><option selected>512</option><option>1024</option><option>2048</option><option value="4096">4096 · 4K</option></select><select id="format" aria-label="Normales"><option>OpenGL +Y</option><option>DirectX −Y</option></select></div>
+<p id="hint" hidden>4K · 4 096 × 4 096 px. Tester les réglages en basse résolution avant le calcul final.</p><div id="settings"></div>
 <button id="run" class="hot">Calculer la projection</button>
+<h3>Fichiers</h3><input type="text" maxlength="64" id="prefix" placeholder="Texturer" aria-label="Préfixe des fichiers">
+<select id="packMode" aria-label="Cartes du pack"><option value="all">Toutes les cartes</option><option value="orm">Couleur + Normale + ORM</option><option value="separate">PBR · Canaux séparés</option></select>
 <div class="row config"><button id="save">Sauver réglages</button><label class="file">Charger<input type="file" id="load" accept=".json"></label></div></aside>
 <section>
-<nav><div class="tabs"><button class="on" id="view">Aperçu 3D</button><button id="flat">Carte 2D</button></div><div class="space"></div><select id="shape" aria-label="Objet"><option>Cube</option><option>Sphère</option><option>Plan</option><option hidden>Cible OBJ</option></select><select id="repeat" aria-label="Répétition"><option>1 × 1</option><option>2 × 2</option><option>4 × 4</option></select><button id="home" title="Recentrer">⟲</button></nav>
-<div id="stage"><canvas id="gl"></canvas><canvas id="map" hidden></canvas><div id="lightbar">☼ <input aria-label="Azimut lumière" id="light" type="range" min="0" max="360" value="315"><span id="angle">315°</span></div></div>
+<nav><div class="tabs"><button class="on" id="view">Aperçu 3D</button><button id="flat">Carte 2D</button></div><div class="space"></div><button id="native" hidden title="Afficher à taille réelle puis déplacer la carte">1:1</button><select id="shape" aria-label="Objet"><option>Cube</option><option>Sphère</option><option>Plan</option><option hidden>Cible OBJ</option></select><select id="repeat" aria-label="Répétition"><option>1 × 1</option><option>2 × 2</option><option>4 × 4</option></select><button id="home" title="Recentrer">⟲</button></nav>
+<div id="stage"><canvas id="gl"></canvas><canvas id="map" hidden></canvas><div id="detailView" hidden><img id="full" draggable="false" alt="Carte à taille réelle"></div><div id="lightbar">☼ <input aria-label="Azimut lumière" id="light" type="range" min="0" max="360" value="315"><span id="angle">315°</span></div></div>
 <footer><span id="info" role="status">Préparation…</span><button hidden id="cancel">Annuler</button><div class="space"></div><span id="res"></span></footer>
 <div id="strip"></div>
 </section></main>

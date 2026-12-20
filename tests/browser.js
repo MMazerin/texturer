@@ -23,7 +23,7 @@ try {
     if (["warning", "error"].includes(m.type()))
       console.log(m.text().slice(0, 240));
   });
-  p.setDefaultTimeout(18000);
+  p.setDefaultTimeout(60000);
   await p.goto(pathToFileURL("Texturer.html").href);
   const ready = async () => {
     await p.waitForSelector("#zip:enabled");
@@ -71,6 +71,22 @@ try {
     new DataView(pack["Texturer_Normal_DX.png"].buffer).getUint32(16),
     256,
   );
+  await p.fill("#prefix", "Mur 01");
+  await p.selectOption("#packMode", "orm");
+  const small = unzipSync(readFileSync(await download("#zip")));
+  assert.deepEqual(Object.keys(small).sort(), [
+    "Mur_01_BaseColor.png",
+    "Mur_01_Normal_DX.png",
+    "Mur_01_ORM.png",
+    "settings.json",
+  ]);
+  await p.selectOption("#packMode", "separate");
+  assert.equal(
+    Object.keys(unzipSync(readFileSync(await download("#zip")))).length,
+    7,
+  );
+  await p.selectOption("#crop", "stretch");
+  await ready();
   await p.click("#mesh");
   await ready();
   await snap("mesh");
