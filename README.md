@@ -1,17 +1,33 @@
 <img src="src/mm.png" width="92" alt="mm.">
 
-# Texturer 0.7.0
+# Texturer 1.0.0
 
-[Français](README.md) · [English](README.en.md) | [Windows x64](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.exe) · [HTML](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.html)
+[Français](README.md) · [English](README.en.md) | [Installer sous Windows](https://github.com/MMazerin/texturer/releases/latest/download/Texturer-Setup.exe) | [Windows x64](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.exe) · [HTML](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.html)
 
 Atelier local de création de matières PBR et de projection de maillages. Le bouton EN ou FR mémorise la langue. Ouvrir l’exécutable Windows non signé avec WebView2 x64 installé, ou télécharger le HTML autonome pour un navigateur récent avec JavaScript, workers et WebGL 2. Les deux utilisent le même moteur. Le logiciel Windows ajoute des menus et dialogues natifs.
 
-## Nouveautés
+![Aperçu de Texturer avec un calque de rouille et un masque procédural](docs/studio-fr.png)
+
+## Guide 1.0
+
+**Windows** — Choisir Texturer-Setup.exe pour installer dans `%LOCALAPPDATA%\Programs\mm.Texturer` et créer le raccourci du menu Démarrer. Pour une mise à jour, fermer l’application et lancer le nouvel installateur. Le menu Mises à jour ouvre GitHub sur demande. Pour désinstaller, retirer le raccourci et le dossier d’installation. Les données locales restent dans `%LOCALAPPDATA%\mm.Texturer`. Le fichier Texturer.exe fonctionne également sans installation. Windows peut avertir que les binaires ne sont pas signés.
+
+**Exercice illustré** — Garder l’exemple terrazzo. Dans le panneau de droite, choisir Rouille puis + Effet. Sélectionner Bruit périodique comme masque, régler Répétition puis Seuil et Contraste. Une hausse du seuil réduit la surface couverte. Activer AO pour modifier l’occlusion de cette patine. Utiliser Exposition et Saturation pour corriger sa couleur. Cliquer sur le pinceau 3D pour révéler le masque, puis sur Gomme pour le retirer. L’historique concerne les calques.
+
+**Aperçu et raccourcis** — Ouvrir ⚙ pour régler les lampes, la rotation HDRI et la parallaxe de prévisualisation. Les touches V, F, B, E, H, C et R commandent la vue 3D, la carte 2D, le pinceau, la gomme, le recentrage, la comparaison et le rendu. Réaffecter une lettre déjà utilisée échange les touches. Sur grand écran, ◫ détache les panneaux dans la fenêtre. Déplacer par la poignée, redimensionner par le coin puis double-cliquer sur la poignée pour ancrer. Les préférences sont locales. **Récupérer** ouvre le dernier enregistrement automatique et **Maj + clic** le précédent. Exporter aussi un projet portable avant de quitter.
+
+**Projection par lot** — Dans Maillages → Projection avancée, choisir les options puis Exporter toutes les tuiles UDIM. Les triangles qui traversent plusieurs cases sont pris en compte. Sur la grille standard 1001–1999, chaque carte suit le modèle `Sol_Normal_GL.1001.png`. Le fichier udim.json indique les impacts par tuile. Le lot utilise les mêmes réglages et calques pour toutes les cases et limite le cumul des PNG à 512 Mio. Les importeurs fournis ciblent les packs classiques. L’anticrénelage 4× fonctionne jusqu’à 2048² en sortie et calcule quatre échantillons par pixel. Les statistiques comptent alors les échantillons. Réduire la résolution ou désactiver cette option pour travailler en 4K ou 8K.
+
+**Précision** — Ouvrir accepte également TIFF, TGA et EXR. Sous Fichiers, choisir le format puis Exporter la carte pour la sélection active. Les ZIP restent en PNG. Les cartes couleur et données ordinaires utilisent 8 bits par canal. Le format EXR 32 stocke les valeurs normalisées sans conversion colorimétrique ni gain de précision. Limite de 4096² pour les EXR RGBA. L’entrée EXR de matière est ramenée à 0–1 en 8 bits, contrairement à l’éclairage HDRI. Un PNG gris 16 bits carré non entrelacé nommé `Sol_Height16.png` conserve sa précision à résolution identique. Pour cette carte, privilégier PNG ou TIFF 16 bits, ou EXR mono 32 bits. Le TGA reste en 8 bits.
+
+**Conversion native Windows** — Le menu Hauteur → Normale calcule une normale périodique à partir d’une hauteur PNG ou TIFF avec un noyau C++ multithread. La force est fixée à 2. Le fichier de destination doit être nouveau. Les commandes `Texturer.exe --normal-gl Height16.png Normal_GL.png` et `Texturer.exe --normal-dx Height16.png Normal_DX.png` utilisent le même noyau. Le reste de l’atelier utilise WebView2, des workers et WebGL 2.
+
+## Fonctions de l’atelier
 
 - **Ctrl+O** ou glisser-déposer un OBJ, FBX, GLB ou glTF avec son .bin. Ajouter des PNG BaseColor, Normal_GL ou Normal_DX, Roughness, Metallic, AO, ORM et Height. Pour une projection, choisir deux modèles nommés _low et _high. Au-delà de 64 Mio, utiliser le bouton de l’atelier. L’export du modèle est un OBJ aplati avec MTL. Les animations et matériaux FBX ne sont pas conservés.
 - **Répétition et décalage XY** inscrit les copies, décalages et miroirs de chaque axe dans les cartes image. Pour une frise, essayer X = 4, Y = 1 et désactiver le raccord Y. La répétition du viseur reste indépendante.
 - Générer bois, métal, tissu, béton, marbre ou briques. Combiner peinture 3D, masques d’usure, groupes, historique de calques, filtres, HDRI et comparaison avant/après. L’estimation mémoire et le filtre LED demandent une vérification à la caméra.
-- À 8K, dix cartes RGBA occupent déjà 2,5 Gio. Commencer à 512 px. La projection GPU peut revenir au CPU selon les options. L’AO géométrique reste CPU. Ajuster la cage, associer par nom et traiter chaque tuile UDIM séparément. La réparation UV produit un atlas par triangles qui remplace les UV. Cartes supplémentaires disponibles — épaisseur approximative, normale courbée, position, normale monde et identifiant.
+- À 8K, dix cartes RGBA occupent déjà 2,5 Gio. Commencer à 512 px. La projection GPU peut revenir au CPU selon les options. L’AO géométrique reste CPU. Ajuster la cage, associer par nom et inspecter chaque tuile UDIM avant le lot. La réparation UV produit un atlas par triangles qui remplace les UV. Cartes supplémentaires disponibles — épaisseur approximative, normale courbée, position, normale monde et identifiant.
 - Les réseaux locaux expérimentaux sont entraînés sur des motifs synthétiques. Contrôler relief et éclairage sur photo. Le regroupement des couleurs et le remplissage des trous sont heuristiques.
 
 ## Essai en une minute
@@ -101,7 +117,7 @@ Après npm ci, adapter les chemins dans le client stdio. Utiliser un dossier dé
 {"mcpServers":{"texturer":{"command":"node","args":["D:/texturer/mcp/server.mjs","D:/Textures"]}}}
 ```
 
-Voir [l’étude technique et ses sources](xNormal-et-Bitmap2Material.md). Pas de génération SBSAR. Pour compiler Windows, exécuter desktop/build.ps1 après npm run build. Le résultat est dans .qa. Vérifier aussi npm run check:mcp, npm run check:pro après check:studio et npm run check:8k.
+Voir [l’étude technique et ses sources](xNormal-et-Bitmap2Material.md). Pas de génération SBSAR. Pour compiler Windows avec les outils C++ x64 Visual Studio 2022 et .NET Framework 4.8, exécuter desktop/build.ps1 après npm run build. Le résultat est dans .qa. Vérifier aussi npm run check:mcp, npm run check:pro après check:studio et npm run check:8k.
 
 ## Développement
 
@@ -114,6 +130,9 @@ npm run build
 npx playwright install chromium
 npm run check
 npm run check:4k
+npm run check:release
+node tests/recovery.js
+node tests/dense.js
 ```
 
 Le test navigateur accepte aussi la variable CHROME_BIN pointant vers un exécutable Chromium déjà installé. Il ouvre le fichier en mode hors ligne, vérifie les imports, le pack, le rappel JSON, le mode hybride et l’annulation. Le test 4K traite les deux exemples, vérifie les dimensions des PNG et contrôle le mode 1:1. L’essai hybride utilise zéro rayon d’occlusion géométrique et une intensité de grain de 0,6. Les captures restent dans .qa/. Modifier src/ puis reconstruire Texturer.html avant commit.

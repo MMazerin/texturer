@@ -1,16 +1,32 @@
 <img src="src/mm.png" width="92" alt="mm.">
 
-# Texturer 0.7.0
+# Texturer 1.0.0
 
-[Français](README.md) · [English](README.en.md) | [Windows x64](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.exe) · [HTML](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.html)
+[Français](README.md) · [English](README.en.md) | [Windows installer](https://github.com/MMazerin/texturer/releases/latest/download/Texturer-Setup.exe) | [Windows x64](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.exe) · [HTML](https://github.com/MMazerin/texturer/releases/latest/download/Texturer.html)
 
 Create PBR materials and bake mesh detail locally. Switch between FR and EN in the header. Your choice is saved. Run the unsigned Windows app with WebView2 x64 or download the standalone HTML for a recent desktop browser with JavaScript, workers and WebGL 2. Both share the same engine. Windows adds native menus and file dialogs.
+
+![Texturer preview with a rust layer and a procedural mask](docs/studio-en.png)
+
+## 1.0 guide
+
+**Windows** — Use Texturer-Setup.exe to install in `%LOCALAPPDATA%\Programs\mm.Texturer` and create a Start menu shortcut. Close Texturer and run a newer installer to update. The Updates menu opens GitHub on demand. To uninstall, remove the shortcut and installation directory. Local data stays in `%LOCALAPPDATA%\mm.Texturer`. Texturer.exe also runs without installation. Windows may warn that the binaries are unsigned.
+
+**Illustrated exercise** — Keep the terrazzo sample. Select Rust on the right, then + Effect. Choose Periodic noise as the mask and adjust Tiling, Mask threshold and Mask contrast. Raising the threshold reduces coverage. Enable AO to control the weathering layer’s occlusion. Adjust Exposure and Saturation to grade its color. Paint on the mesh with the 3D brush and remove coverage with the eraser. Undo history covers layers.
+
+**Preview and shortcuts** — Open ⚙ to adjust lights, HDRI rotation and preview parallax. V, F, B, E, H, C and R control 3D view, 2D map, brush, eraser, home, comparison and rendering. Assigning an occupied letter swaps the bindings. On wide screens, ◫ floats panels inside the window. Drag the handle, resize at the corner and double-click the handle to dock. Preferences are stored locally. **Recover** opens the latest autosave and **Shift + click** restores the previous one. Also save a portable project before closing.
+
+**Batch projection** — In Meshes → Advanced baking, select options and Export all UDIM tiles. Triangles crossing boundaries contribute to each intersected cell. The standard grid covers 1001–1999. Each map follows the pattern `Floor_Normal_GL.1001.png`. See udim.json for per-tile hits. All tiles share settings and layers. Accumulated PNG data is limited to 512 MiB. The supplied importers target standard packs. 4× anti-aliasing works up to 2048² output and computes four samples per pixel. Statistics then count samples. Lower resolution or disable this option for 4K and 8K.
+
+**Precision** — Open also accepts TIFF, TGA and EXR. Under Files choose the format and Export map for the current selection. ZIPs stay in PNG. Regular color and data maps use 8 bits per channel. EXR 32 stores normalized values without color conversion or additional precision. RGBA EXR output is limited to 4096². Material EXR input is clipped to 0–1 at 8 bits, unlike HDRI lighting. A square non-interlaced 16-bit grayscale PNG named `Floor_Height16.png` retains precision at matching resolution. For height use 16-bit PNG or TIFF, or 32-bit single-channel EXR. TGA remains 8-bit.
+
+**Native Windows conversion** — Height → Normal computes a periodic normal from PNG or TIFF height using a multithreaded C++ kernel at strength 2. Choose a new output file. Commands `Texturer.exe --normal-gl Height16.png Normal_GL.png` and `Texturer.exe --normal-dx Height16.png Normal_DX.png` use the same kernel. The rest of the studio uses WebView2, workers and WebGL 2.
 
 ## First material
 
 1. Rotate the sample cube, move the light and adjust roughness. Press Ctrl+O or drop an image. Center crop preserves proportions, while stretch keeps the whole frame. Try wood, metal, fabric, marble, concrete or bricks.
 2. Inspect normals with a 4 × 4 preview. Preview repeats never affect files. **XY tiling and offset** applies copies, offsets and mirrors per axis to exported image maps. Try X = 4, Y = 1 with seam Y disabled for a horizontal trim. Compare blend and adaptive cuts.
-3. Drop a PBR set with BaseColor, Normal_GL or Normal_DX, Roughness, Metallic, AO, ORM and Height suffixes. Image inputs use 8-bit channels. Imported height cannot regain lost precision.
+3. Drop a PBR set with BaseColor, Normal_GL or Normal_DX, Roughness, Metallic, AO, ORM and Height suffixes. See the 16-bit height workflow above.
 4. Add a named layer with a color or image. Set opacity, repeat and blend mode. Normal, Multiply, Screen and Overlay affect encoded colors. Texture alpha also weights other channels. Paint masks in 2D or 3D, combine wear, grime, rust and dust, group layers, isolate and undo. Compare filters with the original, load an HDRI and inspect displacement before capturing a presentation.
 5. The local experimental networks were trained on synthetic patterns. Check estimated relief and lighting against real photos. Color clustering and hole filling use heuristics. Verify the LED filter, physical scale and memory estimates on camera and hardware.
 6. PNG saves the selected map. Export the ZIP for the selected profile and settings.json. Specify a filename prefix. Settings recall basic parameters. Save a portable .texturer project for sources and layers. Local library and recovery depend on browser storage, profile and path. Keep independent backups. Batch processing applies the stack sequentially and limits accumulated PNG data to 512 MiB.
@@ -19,7 +35,7 @@ Create PBR materials and bake mesh detail locally. Switch between FR and EN in t
 
 Open an OBJ, FBX, GLB or glTF with its .bin. For more than 64 MiB use the in-app button or drag and drop. Model export uses flattened OBJ and MTL. Source MTL, FBX materials and animation are not carried over.
 
-For baking, select both _low and _high in the same coordinate system and scale. Prefer triangulated meshes with explicit normals. Supply non-overlapping target UVs and source UVs for color transfer. Work one UDIM tile at a time. UV repair replaces the layout with separate triangles. Keep the original.
+For baking, select both _low and _high in the same coordinate system and scale. Prefer triangulated meshes with explicit normals. Supply non-overlapping target UVs and source UVs for color transfer. Inspect one UDIM tile before batch export. UV repair replaces the layout with separate triangles. Keep the original.
 
 Start at 256 or 512. Front and back distances use percentages of the target bounding box diagonal. Rays travel against interpolated normals and keep the first double-sided hit. Adjust the cage or match names to isolate parts. Inspect red misses and overlaps. The first face wins overlaps. Padding extends valid texels into unused space. Check neighboring parts manually.
 
@@ -57,4 +73,4 @@ After npm ci, adapt the paths in your stdio client. Use an existing dedicated di
 
 ## Development
 
-Tested with Node 26.15.1. Run npm ci, npm test, npm run build, npx playwright install chromium, npm run check, npm run check:4k, npm run check:8k and npm run check:mcp. CHROME_BIN can point to an existing Chromium. Run Blender with --factory-startup --background --python tests/fixtures.py before npm run check:studio and npm run check:pro. Host tests use tests/blender.py and tests/unreal.py with Python and rendering enabled. Run desktop/build.ps1 after building HTML for .qa/Texturer.exe. Rebuild after editing src. Bundled notices include Three.js, three-mesh-bvh, fflate and MikkTSpace. No SBSAR generation. See the [technical study and sources](study.en.md).
+Tested with Node 26.15.1. Run npm ci, npm test, npm run build, npx playwright install chromium, npm run check, npm run check:4k, npm run check:8k and npm run check:mcp. CHROME_BIN can point to an existing Chromium. Run Blender with --factory-startup --background --python tests/fixtures.py before npm run check:studio and npm run check:pro. Host tests use tests/blender.py and tests/unreal.py with Python and rendering enabled. Run npm run check:release, node tests/recovery.js and node tests/dense.js for additional checks. With Visual Studio 2022 x64 C++ tools and .NET Framework 4.8, run desktop/build.ps1 after building HTML for .qa/Texturer.exe. Rebuild after editing src. Bundled notices include Three.js, three-mesh-bvh, fflate and MikkTSpace. No SBSAR generation. See the [technical study and sources](study.en.md).

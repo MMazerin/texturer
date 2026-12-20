@@ -14,7 +14,7 @@ internal static class Program {
     static extern IntPtr LoadLibrary(string path);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     internal static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"mm.Texturer");
-    internal static readonly string App=Path.Combine(Root,"0.7.0");
+    internal static readonly string App=Path.Combine(Root,"1.0.0");
     internal static bool Check;
     static byte[] Resource(string name){
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)){
@@ -33,6 +33,13 @@ internal static class Program {
                 if(name!="Microsoft.Web.WebView2.Core"&&name!="Microsoft.Web.WebView2.WinForms")return null;
                 return Assembly.Load(Resource(name+".dll"));
             };
+            string kernel=Path.Combine(App,"TexturerNormals.dll");
+            Write(kernel,Resource("TexturerNormals.dll"));
+            if(LoadLibrary(kernel)==IntPtr.Zero)throw new Exception("TexturerNormals.dll");
+            if(args.Length==3 && (args[0]=="--normal-gl"||args[0]=="--normal-dx")){
+                try{Native.ConvertMap(args[1],args[2],args[0]=="--normal-dx",2);return 0;}
+                catch{return 2;}
+            }
             string native=Path.Combine(App,"WebView2Loader.dll");
             Write(native,Resource("WebView2Loader.dll"));
             if(LoadLibrary(native)==IntPtr.Zero) throw new Exception("WebView2Loader unavailable");
@@ -63,7 +70,7 @@ sealed class Studio:Form {
     int ticks;
     internal int Result=1;
     public Studio(string[] argv){
-        args=argv;Text="mm. Texturer   •   0.7";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        args=argv;Text="mm. Texturer   •   1.0";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Width=1520;Height=970;MinimumSize=new Size(880,650);
         WindowState=Program.Check?FormWindowState.Normal:FormWindowState.Maximized;
         if(Program.Check){ShowInTaskbar=false;Opacity=0;}
@@ -72,7 +79,7 @@ sealed class Studio:Form {
         var file=new ToolStripMenuItem("Fichier / File");
         var open=new ToolStripMenuItem("Ouvrir… / Open…  OBJ, FBX, glTF, textures");
         open.ShortcutKeys=Keys.Control|Keys.O;
-        open.Click+=(s,e)=>{using(var dialog=new OpenFileDialog{Multiselect=true,Filter="Texturer|*.obj;*.fbx;*.gltf;*.bin;*.glb;*.mtl;*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.texturer|Modèles 3D / 3D models|*.obj;*.fbx;*.glb;*.gltf;*.bin|Textures|*.png;*.jpg;*.jpeg;*.bmp;*.webp"})if(dialog.ShowDialog(this)==DialogResult.OK)OpenFiles(dialog.FileNames);};
+        open.Click+=(s,e)=>{using(var dialog=new OpenFileDialog{Multiselect=true,Filter="Texturer|*.obj;*.fbx;*.gltf;*.bin;*.glb;*.mtl;*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.tif;*.tiff;*.exr;*.tga;*.texturer|Modèles 3D / 3D models|*.obj;*.fbx;*.glb;*.gltf;*.bin|Textures|*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.tif;*.tiff;*.exr;*.tga"})if(dialog.ShowDialog(this)==DialogResult.OK)OpenFiles(dialog.FileNames);};
         file.DropDownItems.Add(open);
         Add(file,"Ouvrir un projet… / Open project…",Keys.Control|Keys.Shift|Keys.O,"shelf","openProject");
         Add(file,"Enregistrer le projet… / Save project…",Keys.Control|Keys.S,"shelf","downloadProject");
@@ -86,6 +93,11 @@ sealed class Studio:Form {
             FormBorderStyle=FormBorderStyle==FormBorderStyle.None?FormBorderStyle.Sizable:FormBorderStyle.None;
             WindowState=FormWindowState.Maximized;
         });
+        var native=new ToolStripMenuItem("Hauteur → Normale / Height → Normal · C++");
+        native.DropDownItems.Add("OpenGL +Y",null,(s,e)=>Native.Pick(this,false));
+        native.DropDownItems.Add("DirectX −Y",null,(s,e)=>Native.Pick(this,true));
+        menu.Items.Add(native);
+        menu.Items.Add("Mises à jour / Updates",null,(s,e)=>System.Diagnostics.Process.Start("https://github.com/MMazerin/texturer/releases/latest"));
         Controls.Add(web);Controls.Add(menu);MainMenuStrip=menu;
         Shown+=Boot;
     }
@@ -98,7 +110,7 @@ sealed class Studio:Form {
             long bytes=0;
             foreach(string path in paths){
                 string ext=Path.GetExtension(path).ToLowerInvariant();
-                if(Array.IndexOf(new[]{".fbx",".obj",".glb",".gltf",".bin",".mtl",".png",".jpg",".jpeg",".webp",".bmp"},ext)<0)continue;
+                if(Array.IndexOf(new[]{".fbx",".obj",".glb",".gltf",".bin",".mtl",".png",".jpg",".jpeg",".webp",".bmp",".tif",".tiff",".exr",".tga"},ext)<0)continue;
                 bytes+=new FileInfo(path).Length;
                 if(bytes>64*1024*1024){MessageBox.Show("Au-delà de 64 Mio, utilisez le bouton Ouvrir de l’atelier ou le glisser-déposer. / Above 64 MiB use Open in the workspace or drag and drop.");return;}
                 entries.Add(new{name=Path.GetFileName(path),type=ext==".jpg"?"image/jpeg":"image/"+ext.TrimStart('.'),content=Convert.ToBase64String(File.ReadAllBytes(path))});

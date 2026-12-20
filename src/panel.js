@@ -1,3 +1,4 @@
+import { translate } from "./lang.js";
 import { parse } from "./mesh.js";
 const $ = (id) => document.getElementById(id);
 export function surface(size = 1024) {
@@ -74,7 +75,10 @@ export function panel(dirty, source, fail) {
         l.visible = !l.visible;
         modified();
       };
-      pick.textContent = (l.group ? "[" + l.group + "] " : "") + l.name;
+      pick.textContent =
+        (l.group
+          ? "[" + (l.group === "Patine" ? translate(l.group) : l.group) + "] "
+          : "") + (l.smart === l.name ? translate(l.name) : l.name);
       pick.title = l.name;
       if (l.tex) {
         const c = surface(40);
@@ -93,9 +97,10 @@ export function panel(dirty, source, fail) {
     if (!l) return;
     $("raise").disabled = active === list.length - 1;
     $("lower").disabled = !active;
-    $("groupName").value = l.group || "";
+    $("groupName").value =
+      l.group === "Patine" ? translate(l.group) : l.group || "";
     $("hideGroup").textContent = solo ? "Tout" : "Isoler";
-    $("layerName").value = l.name;
+    $("layerName").value = l.name === l.smart ? translate(l.name) : l.name;
     $("tint").value = l.color;
     $("blend").value = l.blend;
     $("flip").checked = l.flip;
@@ -107,9 +112,29 @@ export function panel(dirty, source, fail) {
       b.classList.toggle("on", l.channels.includes(b.dataset.channel));
     $("alphaSlot").replaceChildren();
     $("paramSlot").replaceChildren();
-    for (const [id, title, min, max, step, show] of [
+    for (const [id, title, min, max, step, show, fallback] of [
       ["alpha", "Opacité", 0, 1, 0.01, true],
-      ["scale", "Répétition", 1, 16, 1, l.tex],
+      [
+        "scale",
+        "Répétition",
+        1,
+        16,
+        1,
+        l.tex || l.mask === "noise" || l.mask === "bands",
+      ],
+      ["threshold", "Seuil du masque", 0, 1, 0.01, l.mask !== "all", 0.5],
+      ["gain", "Contraste du masque", 1, 16, 0.25, l.mask !== "all", 1],
+      ["occlusion", "Occlusion", 0, 1, 0.01, l.channels.includes("A"), 1],
+      [
+        "brightness",
+        "Exposition · EV",
+        -2,
+        2,
+        0.05,
+        l.channels.includes("C"),
+        0,
+      ],
+      ["chroma", "Saturation", 0, 2, 0.05, l.channels.includes("C"), 1],
       ["rough", "Rugosité", 0, 1, 0.01, l.channels.includes("R")],
       ["metal", "Métallique", 0, 1, 0.01, l.channels.includes("M")],
       ["depth", "Relief ajouté", -0.5, 0.5, 0.005, l.channels.includes("H")],
@@ -129,7 +154,7 @@ export function panel(dirty, source, fail) {
         step +
         '">';
       const input = label.lastChild;
-      input.value = l[id];
+      input.value = l[id] ?? fallback;
       label.querySelector("output").value = input.value;
       input.oninput = () => {
         l[id] = +input.value;
@@ -144,7 +169,7 @@ export function panel(dirty, source, fail) {
   $("add").onclick = () => {
     active =
       list.push({
-        name: "Matière " + (list.length + 1),
+        name: translate("Matière " + (list.length + 1)),
         visible: true,
         alpha: 0.65,
         blend: "normal",
@@ -166,7 +191,11 @@ export function panel(dirty, source, fail) {
   };
   $("clone").onclick = () => {
     const l = current();
-    list.splice(active + 1, 0, { ...l, name: l.name + " copie" });
+    list.splice(active + 1, 0, {
+      ...l,
+      name:
+        l.name + (document.documentElement.lang === "en" ? " copy" : " copie"),
+    });
     active++;
     modified();
   };
@@ -360,6 +389,7 @@ export function panel(dirty, source, fail) {
     modified();
   }
   function mount() {
+    document.addEventListener("languagechange", render);
     $("smart").onclick = smart;
     $("hideGroup").onclick = () => {
       solo = solo ? "" : current().group || "";

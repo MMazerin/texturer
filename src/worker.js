@@ -4,7 +4,7 @@ import { pack } from "./image.js";
 import { stack } from "./layers.js";
 import { heightPNG } from "./png16.js";
 import { photo } from "./image.js";
-import { bake } from "./bake.js";
+import { project } from "./tileset.js";
 import { combine } from "./combine.js";
 // Encode one large map at a time. Only 1K previews go to WebGL.
 async function encodeLarge(result, n) {
@@ -37,8 +37,17 @@ self.onmessage = async ({ data }) => {
           : "HD · Calcul du relief et des cartes…",
       });
     const result = data.low
-      ? bake(data, (msg) => postMessage({ msg }))
-      : { maps: photo(data.image, data.o, data.height16) };
+      ? project(data, (msg) => postMessage({ msg }))
+      : {
+          maps: photo(
+            data.image,
+            data.o,
+            data.height16,
+            false,
+            data.pbr?.Height,
+            data.precise,
+          ),
+        };
     if (data.grain) {
       const { o, base } = data;
       const grain = photo(
@@ -57,7 +66,7 @@ self.onmessage = async ({ data }) => {
               result.maps[id].fill(map[i + j], i, i + 3);
         } else if (k === "Height") {
           for (let i = 0; i < map.length; i += 4)
-            data.height16[i / 4] = map[i] * 257;
+            data.height16[i / 4] = data.precise?.[i / 4] ?? map[i] * 257;
           result.maps.Height = map;
         } else if (k in result.maps) result.maps[k] = map;
       }

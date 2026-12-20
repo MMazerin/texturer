@@ -39,25 +39,43 @@ function tile(a, n, amount, step) {
       }
     }
 }
-function blur(a, n, r) {
-  let b = new Float32Array(a.length);
-  for (const s of [1, n]) {
-    for (let i = 0; i < n; i++) {
-      let start = i * (s === 1 ? n : 1),
-        sum = 0;
-      for (let j = -r; j <= r; j++) sum += a[start + ((j + n) % n) * s];
-      for (let j = 0; j < n; j++) {
-        b[start + j * s] = sum / (2 * r + 1);
-        sum +=
-          a[start + ((j + r + 1) % n) * s] - a[start + ((j - r + n) % n) * s];
-      }
+// Keep both passes row-major. Vertical running sums fit in L1/L2.
+export function blur(a, n, r) {
+  const row = new Float32Array(a.length),
+    out = new Float32Array(a.length),
+    sums = new Float64Array(n),
+    w = 2 * r + 1;
+  for (let y = 0; y < n; y++) {
+    const base = y * n;
+    let sum = 0;
+    for (let x = -r; x <= r; x++) sum += a[base + ((x + n) % n)];
+    for (let x = 0; x < n; x++) {
+      row[base + x] = sum / w;
+      sum += a[base + ((x + r + 1) % n)] - a[base + ((x + n - r) % n)];
     }
-    a = b;
-    if (s === 1) b = new Float32Array(a.length);
   }
-  return a;
+  for (let y = -r; y <= r; y++) {
+    const j = ((y + n) % n) * n;
+    for (let x = 0; x < n; x++) sums[x] += row[j + x];
+  }
+  for (let y = 0; y < n; y++) {
+    const lo = ((y + n - r) % n) * n,
+      hi = ((y + r + 1) % n) * n;
+    for (let x = 0; x < n; x++) {
+      out[y * n + x] = sums[x] / w;
+      sums[x] += row[hi + x] - row[lo + x];
+    }
+  }
+  return out;
 }
-export function photo(a, o, height16, detailOnly = false) {
+export function photo(
+  a,
+  o,
+  height16,
+  detailOnly = false,
+  linkedHeight,
+  precise,
+) {
   const n = o.size,
     N = n * n;
   const learned = prepare(a, o);
@@ -110,6 +128,8 @@ export function photo(a, o, height16, detailOnly = false) {
           o.contrast *
           (o.aiHeight ? learned[i] - 0.5 : l[i] + delta - avg),
     );
+    if (linkedHeight)
+      h[i] = precise ? precise[i] / 65535 : linkedHeight[j] / 255;
     if (height16) height16[i] = Math.round(65535 * h[i]);
     if (!detailOnly) put(m.Height, i, h[i]);
     if (!detailOnly) put(m.Opacity, i, a[j + 3] / 255);

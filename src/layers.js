@@ -7,6 +7,7 @@ export function stack(m, height, o, layers) {
     const color = [1, 3, 5].map(
       (i) => parseInt(l.color.slice(i, i + 2), 16) / 255,
     );
+    const exposure = 2 ** (l.brightness || 0);
     const delta = l.channels.includes("H") ? new Float32Array(n * n) : null;
     const paint = l.paint,
       tex = l.tex;
@@ -28,6 +29,18 @@ export function stack(m, height, o, layers) {
             : l.mask === "edge"
               ? Math.max(0, ((m.Curvature?.[j] ?? 128) - 128) / 127)
               : 1;
+      if (l.mask === "noise")
+        mask = noise(x / n, y / n, l.scale * 4, o.seed || 1);
+      if (l.mask === "bands")
+        mask =
+          0.5 +
+          0.5 *
+            Math.sin(
+              2 *
+                Math.PI *
+                ((y / n) * l.scale +
+                  noise(x / n, y / n, 3, o.seed || 1) * 0.25),
+            );
       if (l.smart) {
         const u = x / n,
           v = y / n,
@@ -51,6 +64,7 @@ export function stack(m, height, o, layers) {
             (l.smart === "Rouille" ? 0.91 : 0.79),
         );
       }
+      mask = clamp(0.5 + (mask - (l.threshold ?? 0.5)) * (l.gain ?? 1));
       if (paint)
         mask *=
           paint.data[
@@ -63,9 +77,15 @@ export function stack(m, height, o, layers) {
         l.alpha *
         (tex ? tex.data[t + 3] / 255 : 1);
       if (!a) continue;
-      if (l.channels.includes("C"))
+      if (l.channels.includes("A"))
+        put(m.AO, i, ((1 - a) * m.AO[j]) / 255 + a * (l.occlusion ?? 1));
+      if (l.channels.includes("C")) {
+        const gray = tex
+          ? (tex.data[t] + tex.data[t + 1] + tex.data[t + 2]) / 765
+          : (color[0] + color[1] + color[2]) / 3;
         for (let k = 0; k < 3; k++) {
-          const v = tex ? tex.data[t + k] / 255 : color[k],
+          const src = tex ? tex.data[t + k] / 255 : color[k],
+            v = clamp((gray + (src - gray) * (l.chroma ?? 1)) * exposure),
             b = m.BaseColor[j + k] / 255;
           const out =
             l.blend === "multiply"
@@ -79,6 +99,7 @@ export function stack(m, height, o, layers) {
                   : v;
           m.BaseColor[j + k] = 255 * (b + a * (out - b));
         }
+      }
       if (l.channels.includes("R"))
         put(m.Roughness, i, ((1 - a) * m.Roughness[j]) / 255 + a * l.rough);
       if (l.channels.includes("M"))

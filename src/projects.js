@@ -110,6 +110,7 @@ export function library(capture, load, save) {
       await fn();
     } catch (e) {
       $("shelfStatus").textContent = e.message;
+      if (!$("library").open) alert(translate(e.message));
     }
   };
   async function open(blob) {
@@ -119,6 +120,7 @@ export function library(capture, load, save) {
   async function refresh() {
     $("cards").replaceChildren();
     for (const id of (await request("getAllKeys")).reverse()) {
+      if (typeof id === "string") continue;
       const item = await request("get", id);
       const row = document.createElement("div"),
         title = document.createElement("span"),
@@ -152,10 +154,11 @@ export function library(capture, load, save) {
     $("projectName").value.trim() || $("prefix").value.trim() || "Texturer";
   const project = async () =>
     new Blob([JSON.stringify(await capture())], { type: "application/json" });
-  let timer;
-  $("recover").onclick = async () => {
+  let timer,
+    revision = 0;
+  $("recover").onclick = async (e) => {
     try {
-      const item = await request("get", "recovery");
+      const item = await request("get", e.shiftKey ? "previous" : "recovery");
       if (!item) throw Error("Aucune sauvegarde disponible");
       await open(item.blob);
     } catch (e) {
@@ -188,19 +191,30 @@ export function library(capture, load, save) {
     if (f) await open(f);
   });
   return () => {
+    const current = ++revision;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
-        await request(
-          "put",
-          {
-            title: "Récupération automatique",
-            thumb: $("thumb").src,
-            blob: await project(),
-          },
-          "recovery",
-        );
-        $("recover").title = "Sauvegarde " + new Date().toLocaleTimeString();
+        const blob = await project();
+        if (current !== revision) return;
+        const prior = await request("get", "recovery");
+        if (current !== revision) return;
+        await new Promise((ok, no) => {
+          const tx = db.transaction("items", "readwrite"),
+            store = tx.objectStore("items");
+          tx.oncomplete = ok;
+          tx.onabort = () => no(tx.error);
+          if (prior) store.put(prior, "previous");
+          store.put(
+            { title: "Récupération automatique", thumb: $("thumb").src, blob },
+            "recovery",
+          );
+        });
+        $("recover").textContent = "Récupérer";
+        $("recover").title =
+          "Sauvegarde " +
+          new Date().toLocaleTimeString() +
+          " · Maj+clic / Shift+click −1";
       } catch (e) {
         $("recover").textContent = "Échec sauvegarde";
         $("recover").title = e.message;

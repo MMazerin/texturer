@@ -20,6 +20,7 @@ const toggles = [
   "heal",
   "shuffle",
   "extra",
+  "aa",
   "rayGPU",
   "match",
 ];
@@ -41,7 +42,7 @@ export function workbench({
 <div class="row"><select id="pattern">${["Bois", "Béton", "Métal", "Marbre", "Tissu", "Briques"].map((k) => "<option>" + k + "</option>").join("")}</select><button id="make">Générer</button></div>
 <label>Graine <input type="number" id="seed" value="7" min="0" max="99999"></label>
 <label>Fréquence <input type="number" id="frequency" value="1" min="1" max="12"></label>
-<label class="file">Importer plusieurs cartes PBR<input type="file" id="pbr" multiple accept="image/*"></label><p id="pbrList">BaseColor, Normal, Height, AO, Roughness, Metallic ou ORM</p>
+<label class="file">Importer plusieurs cartes PBR<input type="file" id="pbr" multiple accept="image/*,.tga,.tif,.tiff,.exr"></label><p id="pbrList">BaseColor, Normal, Height, AO, Roughness, Metallic ou ORM</p>
 <button id="dropPBR">Retirer les cartes liées</button></details>
 <details id="ml"><summary>Restauration locale</summary>
 <label><input id="aiLight" type="checkbox"> Atténuer ombres et reflets · IA</label>
@@ -58,6 +59,8 @@ export function workbench({
 <label><input id="extra" type="checkbox"> 5 cartes supplémentaires</label>
 <label><input id="rayGPU" type="checkbox"> Projection GPU · BVH</label>
 <label><input id="match" type="checkbox"> Par nom · _low / _high</label>
+<label><input id="aa" type="checkbox"> Anticrénelage 4× · max 2K</label>
+<button id="tilesZip">Exporter toutes les tuiles UDIM</button>
 <label>Tuile UDIM <input type="number" id="udim" min="1001" max="1999" value="1001"></label>
 <div class="row"><button id="audit">Vérifier UV</button><button id="atlas">Réparer</button></div>
 <p id="report">Réparer crée un nouvel atlas et télécharge la cible OBJ.</p>
@@ -231,9 +234,13 @@ export function workbench({
   wire("eraser", () => {
     $("eraser").classList.toggle("on", (rubber = !rubber));
   });
+  let lastPoint;
   function draw(e) {
-    const hit = view()?.pick(e);
-    if (!hit) return;
+    const hit = view()?.pick(e, tool === "vertex");
+    if (!hit) {
+      lastPoint = null;
+      return;
+    }
     if (tool === "vertex") {
       picked = hit.ids;
       $("point").textContent =
@@ -243,20 +250,44 @@ export function workbench({
       return;
     }
     if (!paint) return;
-    const k = $("repeat").value.split(" × ").map(Number),
-      u = (hit.uv.x * k[0]) % 1,
-      v = (hit.uv.y * k[1]) % 1;
-    const g = paint.getContext("2d");
-    g.fillStyle = rubber ? "black" : "white";
+    const k = $("repeat").value.split(" × ").map(Number);
+    const wrap = (v) => v - Math.floor(v),
+      o = get().transform || {};
+    let u = wrap(hit.uv.x * k[0]),
+      v = wrap(1 - hit.uv.y * k[1]);
+    for (let i = 0; i < (o.turn || 0); i++) [u, v] = [v, 1 - u];
+    function axis(t, key) {
+      const a = wrap(
+        t * (o["copies" + key] || 1) + (o["offset" + key] || 0) / 100,
+      );
+      return o["mirror" + key] ? 2 * Math.min(a, 1 - a) : a;
+    }
+    const x = axis(u, "X") * 1024,
+      y = axis(v, "Y") * 1024,
+      g = paint.getContext("2d");
+    g.lineCap = "round";
+    g.lineWidth = +$("pen").value;
+    g.strokeStyle = rubber ? "black" : "white";
+    const from =
+      lastPoint && Math.hypot(lastPoint[0] - x, lastPoint[1] - y) < 128
+        ? lastPoint
+        : [x - 0.01, y];
     g.beginPath();
-    g.arc(u * 1024, (1 - v) * 1024, +$("pen").value * 0.5, 0, Math.PI * 2);
-    g.fill();
+    for (const dx of [-1024, 0, 1024])
+      for (const dy of [-1024, 0, 1024]) {
+        if ((dx && !o.tile) || (dy && !o.tileY)) continue;
+        g.moveTo(from[0] + dx, from[1] + dy);
+        g.lineTo(x + dx, y + dy);
+      }
+    g.stroke();
+    lastPoint = [x, y];
     view().overlay(paint, studio.current().color, k);
   }
   $("gl").addEventListener("pointerdown", (e) => {
     if (!tool || e.button !== 0) return;
     if (tool === "brush") {
       if (!studio.current()) return;
+      lastPoint = null;
       paint = surface();
       const g = paint.getContext("2d");
       g.fillStyle = "black";

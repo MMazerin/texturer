@@ -10,10 +10,10 @@
 <select id="blend" aria-label="Mode de fusion"><option value="normal">Normal</option><option value="multiply">Produit</option><option value="screen">Écran</option><option value="overlay">Incrustation</option></select>
 <div id="alphaSlot"></div>
 <h3>Canaux actifs</h3>
-<div id="channels"><button data-channel="C">Couleur</button><button data-channel="R">Rugosité</button><button data-channel="M">Métal</button><button data-channel="H">Relief</button></div>
+<div id="channels"><button data-channel="C">Couleur</button><button data-channel="R">Rugosité</button><button data-channel="M">Métal</button><button data-channel="A">AO</button><button data-channel="H">Relief</button></div>
 <div id="paramSlot"></div>
 <h3>Masque</h3>
-<select id="mask"><option value="all">Surface entière</option><option value="height">Hauteurs</option><option value="cavity">Creux · AO</option><option value="edge">Arêtes · Courbure image</option></select>
+<select id="mask"><option value="all">Surface entière</option><option value="noise">Bruit périodique</option><option value="bands">Strates</option><option value="height">Hauteurs</option><option value="cavity">Creux · AO</option><option value="edge">Arêtes · Courbure image</option></select>
 <label><input id="flip" type="checkbox"> Inverser le masque</label>
 <div class="row"><button id="brush">Peindre</button><label class="file">Importer<input id="maskFile" type="file" accept="image/*"></label><button id="unmask" title="Réinitialiser le masque">×</button></div>
 </div>

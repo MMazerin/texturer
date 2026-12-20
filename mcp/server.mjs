@@ -17,7 +17,7 @@ import { bake } from "../src/bake.js";
 import { heightPNG } from "../src/png16.js";
 if (!process.argv[2]) throw Error("Dossier requis / Directory required");
 const root = realpathSync(process.argv[2]);
-const server = new McpServer({ name: "mm-texturer", version: "0.7.0" });
+const server = new McpServer({ name: "mm-texturer", version: "1.0.0" });
 function read(name, ext) {
   if (
     !/^[\p{L}\d_-][\p{L}\d ._-]*$/u.test(name) ||

@@ -13,9 +13,11 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test tests/core.test.js tests/materials.test.js",
+    "test": "node --test tests/core.test.js tests/materials.test.js tests/production.test.js",
     "check": "node tests/browser.js",
     "check:4k": "node tests/4k.js",
+    "check:release": "node tests/release.js",
+    "check:profiles": "node tests/profiles.js",
     "check:pro": "node tests/pro.js",
     "check:8k": "node tests/8k.js",
     "check:mcp": "node tests/mcp.js",

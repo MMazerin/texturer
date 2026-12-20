@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Texturer · mm.</title><link rel="icon" href="mm.ico"><style>/*style*/</style></head>
 <body>
-<header><img class="brand" alt="mm." src="mm.png"><strong>Texturer</strong><small>ATELIER PBR · 0.7</small><span class="space"></span><button id="lang" title="English / Français">EN</button><button id="open" title="Ctrl+O · OBJ, FBX, GLB, glTF, textures et projets">＋ Ouvrir</button><input id="openFiles" type="file" multiple accept=".obj,.fbx,.glb,.gltf,.bin,.mtl,.texturer,image/*"><button id="panels">Calques</button><span id="local">● &nbsp; Local</span><button id="png">↓ &nbsp; PNG</button><button class="hot" id="zip">↓ &nbsp; Exporter le pack</button></header>
+<header><img class="brand" alt="mm." src="mm.png"><strong>Texturer</strong><small>ATELIER PBR · 1.0</small><span class="space"></span><button id="lang" title="English / Français">EN</button><button id="open" title="Ctrl+O · OBJ, FBX, GLB, glTF, textures et projets">＋ Ouvrir</button><input id="openFiles" type="file" multiple accept=".obj,.fbx,.glb,.gltf,.bin,.mtl,.texturer,image/*,.tga,.tif,.tiff,.exr"><button id="panels">Calques</button><span id="local">● &nbsp; Local</span><button id="png">↓ &nbsp; PNG</button><button class="hot" id="zip">↓ &nbsp; Exporter le pack</button></header>
 <main><aside>
 <div class="tabs"><button class="on" id="photo">▧ &nbsp; Image</button><button id="mesh">◇ &nbsp; Maillages</button></div>
 <div id="source">
-<label id="drop"><img id="thumb"><span><b id="fileName">Terrazzo azur</b><em>Importer une image</em></span><i>＋</i><input id="input" type="file" accept="image/png,image/jpeg,image/webp,image/bmp"></label>
+<label id="drop"><img id="thumb"><span><b id="fileName">Terrazzo azur</b><em>Importer une image</em></span><i>＋</i><input id="input" type="file" accept="image/png,image/jpeg,image/webp,.tga,.tif,.tiff,.exr,image/bmp"></label>
 <select id="crop" aria-label="Cadrage de l’image"><option value="center">Recadrer au centre</option><option value="stretch">Étirer au carré</option></select>
 <div class="row"><button id="sample">Exemple</button><select id="preset"><option value="">Préréglages</option><option>Pierre</option><option>Bois</option><option>Acier</option><option>Peinture</option></select></div>
 </div>
@@ -13,7 +13,7 @@
 <p>OBJ, FBX, GLB ou glTF + BIN · UV 0–1</p>
 <label class="file">Cible UV <span id="lowName">Choisir…</span><input id="low" type="file" multiple accept=".obj,.glb,.gltf,.bin,.fbx"></label>
 <label class="file">Source HD <span id="highName">Choisir…</span><input id="high" type="file" multiple accept=".obj,.glb,.gltf,.bin,.fbx"></label>
-<label class="file">Couleur HD <span id="colorName">Facultatif…</span><input id="color" type="file" accept="image/png,image/jpeg,image/webp"></label>
+<label class="file">Couleur HD <span id="colorName">Facultatif…</span><input id="color" type="file" accept="image/png,image/jpeg,image/webp,.tga,.tif,.tiff,.exr"></label>
 <div class="row"><button id="demo">Exemple 3D</button><button id="clear">Sans couleur</button></div>
 </div>
 <div id="cageTools" class="row" hidden><button id="cageButton">Peindre la cage UV</button><button id="resetCage" title="Cage uniforme">⟲</button></div>
@@ -23,6 +23,7 @@
 <p id="hint" hidden>4K · 4 096 × 4 096 px. Tester les réglages en basse résolution avant le calcul final.</p><div id="settings"></div>
 <button id="run" class="hot">Calculer la projection</button>
 <h3>Fichiers</h3><div id="objectTools" hidden><button id="exportObj">Exporter le modèle OBJ</button><label><input id="bundleMesh" type="checkbox" checked> Inclure OBJ et MTL dans le ZIP</label></div><input type="text" maxlength="64" id="prefix" placeholder="Texturer" aria-label="Préfixe des fichiers">
+<div class="row"><select id="fileFormat" aria-label="Format"><option value="tif">TIFF</option><option value="tga">TGA</option><option value="exr">EXR 32</option></select><button id="otherExport">Exporter la carte</button></div>
 <select id="packMode" aria-label="Cartes du pack"><option value="all">Toutes les cartes</option><option value="orm">Couleur + Normale + ORM</option><option value="separate">PBR · Canaux séparés</option></select>
 <div class="row config"><button id="save">Sauver réglages</button><label class="file">Charger<input type="file" id="load" accept=".json"></label></div></aside>
 <section>

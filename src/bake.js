@@ -100,10 +100,9 @@ export function bake(
   const gpu =
     o.rayGPU &&
     !o.match &&
-    !tile &&
     !cage &&
     !o.vertices?.length &&
-    gpuRays(tree, dst, n, front, back);
+    gpuRays(tree, dst, n, front, back, tile);
   o.engine = gpu ? "BVH WebGL 2" : "CPU";
   const adjustments = new Float32Array(position.count);
   for (const [i, d] of o.vertices || [])

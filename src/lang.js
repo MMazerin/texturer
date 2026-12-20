@@ -1,5 +1,5 @@
 // French is the source language. Keep stable option values when switching languages.
-const pairs = `ATELIER PBR · 0.7|PBR STUDIO · 0.7
+const pairs = `ATELIER PBR · 1.0|PBR STUDIO · 1.0
 ＋ Ouvrir|＋ Open
 Ctrl+O · OBJ, FBX, GLB, glTF, textures et projets|Ctrl+O · OBJ, FBX, GLB, glTF, textures and projects
 Calques|Layers
@@ -256,6 +256,24 @@ Construction de la structure 3D…|Building 3D structure…
 Encodage PNG…|Encoding PNG…
 HD · Encodage de la hauteur 16 bits…|HD · Encoding 16-bit height…
 Calcul interrompu|Processing interrupted
+Anticrénelage 4× · max 2K|4× anti-aliasing · max 2K
+Exporter toutes les tuiles UDIM|Export all UDIM tiles
+Exporter la carte|Export map
+Bruit périodique|Periodic noise
+Strates|Strata
+Seuil du masque|Mask threshold
+Contraste du masque|Mask contrast
+Exposition · EV|Exposure · EV
+Préférences|Preferences
+Éclairage et aperçu|Lighting and preview
+Intensité du studio|Studio intensity
+Intensité principale|Key intensity
+Rotation HDRI|HDRI rotation
+Parallaxe|Parallax
+Raccourcis · une lettre|Single-key shortcuts
+Patine|Weathering
+Copies X|Copies X
+Copies Y|Copies Y
 RGB|RGB`;
 const dict = new Map(pairs.split("\n").map((line) => line.split("|")));
 let en = false;
@@ -322,7 +340,7 @@ export function languages() {
       if (
         !root.parentElement ||
         root.parentElement.closest(
-          "pre,script,style,#lang,#cards span,#fileName,#lowName,#highName",
+          "pre,script,style,#lang,#cards span,#lowName,#highName,#colorName,#stack .row button:not(.toggle)",
         )
       )
         return;
@@ -357,6 +375,7 @@ export function languages() {
       localStorage.setItem("mm.language", document.documentElement.lang);
     } catch {}
     run(document.body);
+    document.dispatchEvent(new Event("languagechange"));
   }
   let initial = false;
   try {

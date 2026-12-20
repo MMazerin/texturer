@@ -5,7 +5,7 @@ import {
   shaderStructs,
 } from "three-mesh-bvh";
 // Rasterise the target in UV space. Each fragment traverses the actual source BVH.
-export function gpuRays(tree, dst, n, front, back) {
+export function gpuRays(tree, dst, n, front, back, tile = 0) {
   let renderer, target, mat, bvh;
   try {
     if (
@@ -31,11 +31,12 @@ export function gpuRays(tree, dst, n, front, back) {
       depthTest: false,
       uniforms: {
         bvh: { value: bvh },
+        tileOrigin: { value: new T.Vector2(tile % 10, Math.floor(tile / 10)) },
         forwardDist: { value: front },
         span: { value: front + back },
       },
-      vertexShader: `varying vec3 pos; varying vec3 norm;
-void main(){pos=position;norm=normal;gl_Position=vec4(uv.x*2.-1.,1.-uv.y*2.,0.,1.);}`,
+      vertexShader: `uniform vec2 tileOrigin; varying vec3 pos; varying vec3 norm;
+void main(){pos=position;norm=normal;vec2 st=uv-tileOrigin;gl_Position=vec4(st.x*2.-1.,1.-st.y*2.,0.,1.);}`,
       fragmentShader: `precision highp usampler2D;precision highp isampler2D;
 ${shaderStructs}
 ${shaderIntersectFunction}

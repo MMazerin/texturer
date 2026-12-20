@@ -1,3 +1,6 @@
+import { preferences } from "./preferences.js";
+import { gray16, pictureFile, tga, tiff, exr } from "./formats.js";
+import { exportTiles } from "./udim.js";
 import { languages } from "./lang.js";
 import { files, objText } from "./files.js";
 import { inspectUV } from "./uv.js";
@@ -10,7 +13,7 @@ import { zipSync, strToU8 } from "fflate";
 import { batches } from "./batch.js";
 import { panel } from "./panel.js";
 import { readModel } from "./import.js";
-import { library, encodeMesh, encodeImage } from "./projects.js";
+import { dataURL, library, encodeMesh, encodeImage } from "./projects.js";
 import { viewer } from "./view.js";
 import { terrazzo, relief } from "./examples.js";
 const $ = (id) => document.getElementById(id);
@@ -180,6 +183,11 @@ function settings() {
       );
       $("mirror" + k).onchange = dirty;
     }
+    box.insertAdjacentHTML(
+      "beforeend",
+      `<label>Rotation<select id="turn"><option value="0">0°</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select></label>`,
+    );
+    $("turn").onchange = dirty;
     for (const [id, x, y] of [
       ["X", 1, 0],
       ["Y", 0, 1],
@@ -213,6 +221,7 @@ function read() {
     gpu: $("gpu").checked,
     dx: $("format").selectedIndex === 1,
     invert: $("invert")?.checked,
+    turn: +$("turn")?.value || 0,
     mirrorX: $("mirrorX")?.checked,
     mirrorY: $("mirrorY")?.checked,
   };
@@ -221,7 +230,7 @@ function read() {
   return o;
 }
 function lock(flag) {
-  $("zip").disabled = $("png").disabled = flag;
+  $("otherExport").disabled = $("zip").disabled = $("png").disabled = flag;
 }
 function stop() {
   clearTimeout(timer);
@@ -294,6 +303,8 @@ function run(draft = false) {
     );
   const o = read();
   if (draft) o.size = 1024;
+  if (model && o.aa && o.size > 2048)
+    return status("4× AA · 2048 px max", true);
   status(model ? "Projection des maillages…" : "Calcul des textures…");
   $("cancel").hidden = false;
   $("run").disabled = true;
@@ -358,6 +369,20 @@ function run(draft = false) {
       status($("lowName").textContent + " · " + inspectUV(low));
     lock(draft);
   };
+  const payload = buildPayload(o);
+  worker.postMessage(
+    payload,
+    [
+      payload.image,
+      payload.grain,
+      payload.texture,
+      ...Object.values(payload.pbr || {}),
+    ]
+      .filter(Boolean)
+      .map((a) => a.buffer),
+  );
+}
+function buildPayload(o) {
   const payload = model
     ? {
         o,
@@ -365,7 +390,7 @@ function run(draft = false) {
         high,
         grain: o.detail ? pixels(bitmap, o.size, previous[false].crop) : null,
         base: previous[false],
-        texture: color ? pixels(color, o.size) : null,
+        texture: color ? pixels(color, o.size * (o.aa ? 2 : 1)) : null,
       }
     : { o, image: pixels(bitmap, o.size, o.crop) };
   Object.assign(payload, studio.payload());
@@ -375,15 +400,19 @@ function run(draft = false) {
       const a = pixels(v.image, o.size, o.crop);
       if (k === "Normal" && v.dx !== o.dx)
         for (let i = 1; i < a.length; i += 4) a[i] = 255 - a[i];
+      if (k === "Height" && v.original) {
+        const bytes = Uint8Array.fromBase64
+          ? Uint8Array.fromBase64(v.original.split(",")[1])
+          : Uint8Array.from(atob(v.original.split(",")[1]), (c) =>
+              c.charCodeAt(0),
+            );
+        const raw = gray16(bytes);
+        if (raw?.length === o.size ** 2) payload.precise = raw;
+      }
       payload.pbr[k] = a;
     }
   }
-  worker.postMessage(
-    payload,
-    [payload.image, payload.grain, payload.texture]
-      .filter(Boolean)
-      .map((a) => a.buffer),
-  );
+  return payload;
 }
 function strip() {
   $("strip").replaceChildren();
@@ -411,7 +440,7 @@ function flat() {
     n =
       (c.width =
       c.height =
-        Math.min(4096, options.size * parseInt($("repeat").value))),
+        Math.min(4096, options.size * Math.max(...reps()))),
     g = c.getContext("2d");
   const [rx, ry] = reps();
   const step = n / rx,
@@ -544,7 +573,7 @@ async function load(id, file, files) {
         work.resetMesh();
       } else high = text;
     } else {
-      const img = await createImageBitmap(file);
+      const img = await pictureFile(file);
       if (gen !== generation) {
         img.close();
         return;
@@ -676,6 +705,37 @@ function filename(name, o, stem = prefix()) {
     ".png"
   );
 }
+$("otherExport").onclick = async () => {
+  if (!options || $("png").disabled) return;
+  const el = $("otherExport"),
+    kind = $("fileFormat").value,
+    n = options.size,
+    which = key;
+  const name = filename(which, options).replace(/\.png$/, "." + kind);
+  const h = which === "Height" && kind !== "tga" ? gray16(heightPNG) : null;
+  if (kind === "exr" && !h && n > 4096)
+    return status("EXR RGBA · 4096 px max", true);
+  el.disabled = true;
+  try {
+    let rgba;
+    if (!h) {
+      let c = images[which];
+      if (fullFiles[which]) {
+        const img = await createImageBitmap(fullFiles[which]);
+        c = document.createElement("canvas");
+        c.width = c.height = n;
+        c.getContext("2d").drawImage(img, 0, 0);
+        img.close();
+      }
+      rgba = c.getContext("2d").getImageData(0, 0, n, n).data;
+    }
+    save(new Blob([{ tga, tif: tiff, exr }[kind](rgba, n, h)]), name);
+  } catch (e) {
+    status(e.message, true);
+  } finally {
+    el.disabled = $("png").disabled;
+  }
+};
 $("png").onclick = async () => {
   const name = filename(key, options);
   save(
@@ -765,6 +825,7 @@ function restore(o) {
   $("format").selectedIndex = o.dx ? 1 : 0;
   if ($("invert")) {
     $("invert").checked = !!o.invert;
+    $("turn").value = o.turn || 0;
     $("mirrorX").checked = !!o.mirrorX;
     $("mirrorY").checked = !!o.mirrorY;
     if (o.tileY === undefined) o.tileY = o.tile;
@@ -821,7 +882,13 @@ batches(
   status,
 );
 work = workbench({
-  get: () => ({ bitmap, low, three, preview: images.BaseColor }),
+  get: () => ({
+    bitmap,
+    low,
+    three,
+    preview: images.BaseColor,
+    transform: model ? null : options,
+  }),
   load,
   save,
   dirty,
@@ -846,6 +913,24 @@ work = workbench({
   },
 });
 studio.mount();
+$("tilesZip").onclick = async () => {
+  try {
+    if (!low || !high)
+      throw Error("Deux maillages requis / Two meshes required");
+    const o = read();
+    if (o.aa && o.size > 2048) throw Error("4× AA · 2048 px max");
+    await exportTiles(
+      url,
+      buildPayload(o),
+      prefix(),
+      $("packMode").value,
+      save,
+      status,
+    );
+  } catch (e) {
+    status(e.message, true);
+  }
+};
 $("dropPBR").onclick = () => {
   linked = {};
   $("pbrList").textContent = "";
@@ -869,16 +954,34 @@ $("pbr").onchange = async (e) => {
         ORM: /orm$/i,
       }).find(([, pattern]) => pattern.test(name))?.[0];
       if (!channel) continue;
+      if (channel === "BaseColor" ? !!base : !!next[channel])
+        throw Error("Canal en double / Duplicate channel · " + channel);
       if (channel === "BaseColor") base = f;
       else
         next[channel] = {
-          image: await createImageBitmap(f),
+          image: await pictureFile(f),
+          original:
+            channel === "Height" &&
+            /\.png$/i.test(f.name) &&
+            gray16(new Uint8Array(await f.arrayBuffer()))
+              ? await dataURL(f)
+              : null,
           dx: /dx$/i.test(name),
         };
     }
     if (!base && !Object.keys(next).length)
       throw Error("Aucun suffixe PBR reconnu");
-    if (base) await load("input", base);
+    if (base) {
+      const img = await pictureFile(base);
+      bitmap.close?.();
+      bitmap = img;
+      $("fileName").textContent = base.name;
+      thumb();
+    } else if (next.Height && files.length === 1) {
+      bitmap = next.Height.image;
+      $("fileName").textContent = files[0].name;
+      thumb();
+    }
     linked = next;
     $("pbrList").textContent = Object.keys(next).join(" · ");
     dirty();
@@ -891,7 +994,7 @@ autosave = library(
     pbr: Object.fromEntries(
       Object.entries(linked).map(([k, v]) => [
         k,
-        { dx: v.dx, image: encodeImage(v.image) },
+        { dx: v.dx, image: encodeImage(v.image), original: v.original },
       ]),
     ),
     version: 1,
@@ -1024,5 +1127,6 @@ lock(true);
 $("run").hidden = true;
 settings();
 thumb();
+preferences(three);
 languages();
 run();

@@ -38,7 +38,7 @@ export function files({ display, openSet, save, status, get }) {
       }
       const meshes = items.filter((f) => /\.(obj|fbx|glb|gltf)$/i.test(f.name));
       const textures = items.filter((f) =>
-        /\.(png|jpe?g|bmp|webp)$/i.test(f.name),
+        /\.(png|jpe?g|bmp|webp|tga|tiff?|exr)$/i.test(f.name),
       );
       if (!meshes.length && !textures.length)
         throw Error(

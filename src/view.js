@@ -25,6 +25,45 @@ export function viewer(canvas) {
   fill.position.set(1, 1, -2);
   const material = new T.MeshStandardMaterial(),
     obj = new T.Mesh(new T.BoxGeometry(), material);
+  const offset = { value: 0 },
+    relief = { value: null };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.mmOffset = offset;
+    shader.uniforms.mmHeight = relief;
+    shader.fragmentShader =
+      "uniform float mmOffset;\nuniform sampler2D mmHeight;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
+#if defined(USE_MAP) && defined(USE_NORMALMAP_TANGENTSPACE) && !defined(USE_TANGENT)
+  vec2 mmUV=vMapUv;
+  if(mmOffset>0.0){
+    mat3 mmFrame=getTangentFrame(-vViewPosition, normalize(vNormal), vMapUv);
+    vec3 mmView=normalize(vViewPosition)*mmFrame;
+    vec2 mmRay=mmView.xy/max(.35,mmView.z)*mmOffset;
+    vec2 mmStart=vMapUv+.5*mmRay;
+    vec2 mmDx=dFdx(vMapUv),mmDy=dFdy(vMapUv);
+    float mmLast=1.;
+    for(int mmStep=0;mmStep<=16;mmStep++){
+      float mmDepth=float(mmStep)/16.;
+      vec2 mmPoint=mmStart-mmRay*mmDepth;
+      float mmDiff=1.-textureGrad(mmHeight,mmPoint,mmDx,mmDy).r-mmDepth;
+      if(mmDiff<=0.){
+        mmUV=mmPoint+mmRay*(mmStep==0?0.:clamp(-mmDiff/max(.00001,mmLast-mmDiff),0.,1.)/16.);
+        break;
+      }
+      mmLast=mmDiff;
+    }
+  }
+  #define vMapUv mmUV
+  #define vNormalMapUv mmUV
+  #define vAoMapUv mmUV
+  #define vMetalnessMapUv mmUV
+  #define vRoughnessMapUv mmUV
+#endif
+#include <map_fragment>`,
+      );
+  };
   scene.add(obj, lamp, fill);
   const controls = new OrbitControls(cam, canvas);
   controls.enablePan = false;
@@ -98,6 +137,7 @@ export function viewer(canvas) {
       tex.repeat.set(...repeat);
       tex.anisotropy = 4;
     }
+    relief.value = material.displacementMap;
     material.normalScale.set(1, dx ? -1 : 1);
     material.metalness = 1;
     material.needsUpdate = true;
@@ -132,7 +172,7 @@ export function viewer(canvas) {
     }
     draw();
   }
-  function pick(e) {
+  function pick(e, vertices = true) {
     const rect = canvas.getBoundingClientRect(),
       ray = new T.Raycaster();
     ray.setFromCamera(
@@ -144,6 +184,7 @@ export function viewer(canvas) {
     );
     const hit = ray.intersectObject(obj, false)[0];
     if (!hit) return;
+    if (!vertices) return { uv: hit.uv };
     const pos = obj.geometry.attributes.position,
       tmp = new T.Vector3();
     let closest = Infinity,
@@ -251,6 +292,13 @@ export function viewer(canvas) {
     overlay,
     hdr,
     shot,
+    lighting: ({ ambient, keyLight, envAngle, parallax }) => {
+      lamp.intensity = keyLight;
+      scene.environmentIntensity = ambient;
+      scene.environmentRotation.y = (envAngle * Math.PI) / 180;
+      offset.value = parallax;
+      draw();
+    },
     rotate: (flag) => (controls.enabled = flag),
     depth: (v) => {
       material.displacementScale = v;
