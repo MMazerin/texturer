@@ -6,7 +6,7 @@
 
 Atelier local de création de matières PBR et de projection de maillages. Le bouton EN ou FR mémorise la langue. Ouvrir l’exécutable Windows non signé avec WebView2 x64 installé, ou télécharger le HTML autonome pour un navigateur récent avec JavaScript, workers et WebGL 2. Les deux utilisent le même moteur. Le logiciel Windows ajoute des menus et dialogues natifs.
 
-![Aperçu de Texturer avec un calque de rouille et un masque procédural](docs/studio-fr.png)
+![Aperçu de Texturer avec un calque de rouille et un masque procédural](docs/studio-en.png)
 
 ## Guide 1.0
 
